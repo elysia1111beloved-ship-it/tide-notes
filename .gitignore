@@ -1,0 +1,8 @@
+node_modules/
+.netlify/
+.DS_Store
+Thumbs.db
+*.log
+tests/artifacts/local/
+tests/artifacts/**/failure-*.png
+tests/artifacts/**/debug-*

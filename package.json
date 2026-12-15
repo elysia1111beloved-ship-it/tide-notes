@@ -1,0 +1,34 @@
+{
+  "name": "tide-todo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "潮汐清单 — 一个只专注今天的云端待办清单",
+  "homepage": "https://tide-notes-today.netlify.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/elysia1111beloved-ship-it/tide-notes.git"
+  },
+  "bugs": {
+    "url": "https://github.com/elysia1111beloved-ship-it/tide-notes/issues"
+  },
+  "author": "elysia1111beloved-ship-it",
+  "license": "MIT",
+  "scripts": {
+    "dev": "netlify dev",
+    "test": "node --test tests/*.test.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "icons": "node scripts/generate-icons.mjs",
+    "deploy": "netlify deploy --no-build --prod"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^10.0.0"
+  },
+  "devDependencies": {
+    "netlify-cli": "^23.0.0",
+    "playwright-core": "^1.55.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
