@@ -1,0 +1,62 @@
+{
+  "name": "tide-notes-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "潮汐清单 / Tide Notes 的 Windows 桌面壳",
+  "homepage": "https://tide-notes-today.netlify.app",
+  "author": "Tide Notes",
+  "license": "MIT",
+  "main": "src/main.js",
+  "type": "module",
+  "scripts": {
+    "start": "electron .",
+    "icon": "python build/generate-icon.py ../../public/icons/icon-512.png build/icon.ico",
+    "build": "electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "today.tide-notes.desktop",
+    "productName": "Tide Notes",
+    "copyright": "Copyright © 2026 Tide Notes",
+    "asar": true,
+    "removePackageScripts": true,
+    "directories": {
+      "output": "../../releases/windows",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "build/icon.ico",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Tide Notes"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

@@ -6,3 +6,15 @@ Thumbs.db
 tests/artifacts/local/
 tests/artifacts/**/failure-*.png
 tests/artifacts/**/debug-*
+
+# Signed installers are distributed through GitHub Releases, not source control.
+releases/**/*.apk
+releases/**/*.exe
+releases/**/*.idsig
+
+# Local signing material. Build scripts regenerate these when missing.
+apps/android/keystore/release.jks
+apps/android/.sdk/
+apps/android/build/
+apps/android/commandlinetools.zip
+apps/desktop/.tools/

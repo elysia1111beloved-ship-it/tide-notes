@@ -1,0 +1,4 @@
+.sdk/
+build/
+commandlinetools.zip
+keystore/release.jks
