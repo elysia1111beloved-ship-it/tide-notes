@@ -108,7 +108,14 @@ const assets = [];
 for (const dir of assetDirs) {
   for (const name of await readdir(dir)) {
     const file = path.join(dir, name);
-    if ((await stat(file)).isFile()) assets.push({ name, file });
+    if ((await stat(file)).isFile()) {
+      // Both platform folders contain a SHA256SUMS.txt; disambiguate them.
+      const assetName =
+        name.toLowerCase() === "sha256sums.txt"
+          ? `${path.basename(dir)}-SHA256SUMS.txt`
+          : name;
+      assets.push({ name: assetName, file });
+    }
   }
 }
 if (!assets.some((asset) => asset.name.endsWith(".apk"))) {

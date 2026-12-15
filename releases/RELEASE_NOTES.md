@@ -10,7 +10,7 @@
 | Windows 10/11 64 位 | `Tide Notes Setup 1.0.0.exe` | 双击安装；如出现「未知发布者」提示，选择「仍要运行」 |
 | Windows 10/11 64 位（免安装） | `Tide Notes 1.0.0 portable.exe` | 下载后直接运行 |
 
-每个安装包的 SHA-256 见同目录的 `SHA256SUMS.txt`。
+校验和：`android-SHA256SUMS.txt`、`windows-SHA256SUMS.txt`。
 
 也可以直接使用网页版：<https://tide-notes-today.netlify.app>
 
