@@ -54,11 +54,25 @@ const headers = {
 };
 
 async function request(url, options = {}) {
-  const response = await fetch(url, {
-    ...options,
-    headers: { ...headers, ...(options.headers || {}) },
-    signal: AbortSignal.timeout(120000),
-  });
+  let response;
+  let lastError;
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    try {
+      response = await fetch(url, {
+        ...options,
+        headers: { ...headers, ...(options.headers || {}) },
+        signal: AbortSignal.timeout(180000),
+      });
+      if (response.status < 500 && response.status !== 429) break;
+      lastError = new Error(`${response.status} 服务暂时不可用`);
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt === 4) throw lastError;
+    const delay = attempt * 2000;
+    console.log(`  网络波动，${delay / 1000}s 后重试（${attempt}/4）…`);
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
   const text = await response.text();
   let body;
   try {
@@ -67,7 +81,8 @@ async function request(url, options = {}) {
     body = text;
   }
   if (!response.ok) {
-    throw new Error(`${response.status} ${url}: ${typeof body === "string" ? body.slice(0, 400) : body?.message || "请求失败"}`);
+    const detail = typeof body === "string" ? body : JSON.stringify(body);
+    throw new Error(`${response.status} ${url}: ${detail.slice(0, 800)}`);
   }
   return body;
 }
