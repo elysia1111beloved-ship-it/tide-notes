@@ -4,10 +4,11 @@
 
 - 包名：`com.elysia.tidenotes`
 - 应用名：`潮汐清单`
-- 版本：`versionCode 2` / `versionName 1.0.1`（修复启动器图标）
+- 版本：`versionCode 3` / `versionName 1.1.0`（新增历史视图、顺延标注、离线能力）
 - `minSdkVersion 24` / `targetSdkVersion 35`
 - 权限：`android.permission.INTERNET`
 - 启动器图标：由 `public/icons/icon-512.png` 生成各密度 PNG，位于 `res/mipmap-*/ic_launcher.png`
+- 离线页面：`public/` 会被复制到 `assets/public/` 并打包进 APK，WebView 拦截本站静态资源请求并从本地返回
 
 ## 环境要求
 
@@ -40,10 +41,10 @@ powershell -ExecutionPolicy Bypass -File .\apps\android\build.ps1 -Proxy 'http:/
 
 构建产物：
 
-- `releases/android/tide-notes-1.0.1.apk`
+- `releases/android/tide-notes-1.1.0.apk`
 - `releases/android/SHA256SUMS.txt`
 
-构建脚本会先调用 `scripts/generate-icons.py` 重新生成图标，再编译资源；中间日志与验证证据位于 `apps/android/build/`：`apksigner-verify.txt`、`aapt2-badging.txt`。badging 中应能看到 `application: label='潮汐清单' icon='res/mipmap-mdpi-v4/ic_launcher.png'`。
+构建脚本会先调用 `scripts/generate-icons.py` 重新生成图标、把仓库 `public/` 复制到 `assets/public/`，再编译资源；中间日志与验证证据位于 `apps/android/build/`：`apksigner-verify.txt`、`aapt2-badging.txt`。badging 中应能看到 `application: label='潮汐清单' icon='res/mipmap-mdpi-v4/ic_launcher.png'`。
 
 ## 安装方式
 
@@ -52,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File .\apps\android\build.ps1 -Proxy 'http:/
 方式二：已安装 `adb` 时执行：
 
 ```powershell
-adb install -r .\releases\android\tide-notes-1.0.1.apk
+adb install -r .\releases\android\tide-notes-1.1.0.apk
 ```
 
 ## 签名说明
@@ -63,7 +64,7 @@ adb install -r .\releases\android\tide-notes-1.0.1.apk
 
 ## 已知限制
 
-- 这是 WebView 包装，不是离线 App；首次打开和日常使用都需要联网访问 Netlify 站点。
+- 页面资源已内置，断网也能打开；但账号登录、云端读取/同步仍需要网络。离线期间的改动会进入本地队列，联网后自动重放。
 - 站内 `http(s)` 链接留在 WebView 内，非 `http(s)` 链接与下载请求交给系统浏览器/外部应用处理。
 - 没有推送通知、原生账号体系、后台同步等原生能力。
 - 自签名 APK 在部分 Android 版本/厂商系统上会提示“未知来源”“风险应用”或要求额外确认。

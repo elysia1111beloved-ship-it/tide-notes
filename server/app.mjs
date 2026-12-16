@@ -20,6 +20,8 @@ const MIN_PASSWORD_LENGTH = 8;
 const MAX_BODY_BYTES = 8 * 1024;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TASK_PATH = /^\/api\/todos\/([0-9a-f-]{36})(?:\/(restore))?\/?$/i;
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const HOST_COOKIE = "__Host-tide_session";
 const LOCAL_COOKIE = "tide_session";
 
@@ -70,13 +72,28 @@ function publicUser(user) {
   return { id: user.id, email: user.email };
 }
 
-function publicTask(task) {
+function dayNumber(dayKey) {
+  return Date.parse(`${dayKey}T00:00:00.000Z`) / DAY_MS;
+}
+
+function daysBetween(fromDayKey, toDayKey) {
+  if (!DAY_PATTERN.test(fromDayKey) || !DAY_PATTERN.test(toDayKey)) return 0;
+  const diff = dayNumber(toDayKey) - dayNumber(fromDayKey);
+  return Number.isFinite(diff) ? Math.max(0, Math.round(diff)) : 0;
+}
+
+function publicTask(task, referenceDay) {
   return {
     id: task.id,
     text: task.text,
     completed: Boolean(task.completed),
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
+    dayKey: task.dayKey,
+    overdueDays:
+      task.dayKey < referenceDay && !task.completed
+        ? daysBetween(task.dayKey, referenceDay)
+        : 0,
   };
 }
 
@@ -206,6 +223,8 @@ export function createApi({ repository, now = () => Date.now(), logger = console
     if (!user) return null;
     return { user, tokenHash };
   }
+
+  const present = (task) => publicTask(task, todayKey(new Date(now())));
 
   async function requireUser(req, url) {
     const auth = await resolveSession(req, url);
@@ -338,13 +357,99 @@ export function createApi({ repository, now = () => Date.now(), logger = console
           !task.deletedAt,
       )
       .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
-      .map(publicTask);
+      .map(present);
     const completed = tasks.filter((task) => task.completed).length;
     return json(200, {
       date,
       tasks,
       stats: { total: tasks.length, remaining: tasks.length - completed, completed },
     });
+  }
+
+  async function historyTodos(req, url) {
+    const { user } = await requireUser(req, url);
+    const today = todayKey(new Date(now()));
+    const requestedDays = Number(url.searchParams.get("days") || 30);
+    const limitDays = Number.isFinite(requestedDays)
+      ? Math.min(90, Math.max(1, Math.floor(requestedDays)))
+      : 30;
+    const before = url.searchParams.get("before");
+    if (before && !DAY_PATTERN.test(before)) {
+      throw new HttpError(422, "INVALID_DATE", "日期格式需要是 YYYY-MM-DD。");
+    }
+
+    const records = (await repository.listTasks(user.id)).filter(
+      (task) =>
+        task &&
+        task.userId === user.id &&
+        !task.deletedAt &&
+        task.dayKey <= today &&
+        (!before || task.dayKey < before),
+    );
+    const byDay = new Map();
+    for (const task of records) {
+      if (!byDay.has(task.dayKey)) byDay.set(task.dayKey, []);
+      byDay.get(task.dayKey).push(task);
+    }
+
+    const days = [...byDay.entries()]
+      .sort(([a], [b]) => b.localeCompare(a))
+      .slice(0, limitDays)
+      .map(([date, tasks]) => {
+        const sorted = tasks.sort(
+          (a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id),
+        );
+        const completed = sorted.filter((task) => task.completed).length;
+        const total = sorted.length;
+        return {
+          date,
+          tasks: sorted.map(present),
+          stats: {
+            total,
+            completed,
+            remaining: total - completed,
+            rate: total ? Math.round((completed / total) * 100) : 0,
+          },
+        };
+      });
+
+    const totalTasks = days.reduce((sum, day) => sum + day.stats.total, 0);
+    const completedTasks = days.reduce((sum, day) => sum + day.stats.completed, 0);
+    return json(200, {
+      generatedAt: now(),
+      days,
+      stats: {
+        recordedDays: days.length,
+        totalTasks,
+        completedTasks,
+        avgCompletionRate: days.length
+          ? Math.round(
+              days.reduce((sum, day) => sum + day.stats.rate, 0) / days.length,
+            )
+          : 0,
+        overallRate: totalTasks
+          ? Math.round((completedTasks / totalTasks) * 100)
+          : 0,
+      },
+    });
+  }
+
+  async function overdueTodos(req, url) {
+    const { user } = await requireUser(req, url);
+    const today = todayKey(new Date(now()));
+    const tasks = (await repository.listTasks(user.id))
+      .filter(
+        (task) =>
+          task &&
+          task.userId === user.id &&
+          !task.deletedAt &&
+          !task.completed &&
+          task.dayKey < today &&
+          daysBetween(task.dayKey, today) <= 90,
+      )
+      .sort((a, b) => a.dayKey.localeCompare(b.dayKey) || a.createdAt - b.createdAt)
+      .map(present);
+    return json(200, { date: today, tasks, stats: { count: tasks.length } });
   }
 
   async function createTodo(req, url) {
@@ -367,13 +472,35 @@ export function createApi({ repository, now = () => Date.now(), logger = console
         { fields: { text: `最多 ${MAX_TASK_LENGTH} 个字符。` } },
       );
     }
+    const requestedId = typeof body.id === "string" ? body.id.trim() : "";
+    if (requestedId && !UUID_PATTERN.test(requestedId)) {
+      throw new HttpError(422, "INVALID_TASK_ID", "离线任务的标识格式不正确。");
+    }
+    if (requestedId) {
+      const existing = await repository.getTask(user.id, requestedId);
+      if (existing && existing.userId === user.id && !existing.deletedAt) {
+        return json(200, { task: present(existing) });
+      }
+    }
+
     const createdAt = now();
+    let dayKey = todayKey(new Date(createdAt));
+    const requestedDay = typeof body.dayKey === "string" ? body.dayKey : "";
+    if (requestedDay) {
+      if (!DAY_PATTERN.test(requestedDay)) {
+        throw new HttpError(422, "INVALID_DATE", "日期格式需要是 YYYY-MM-DD。");
+      }
+      if (requestedDay > dayKey || daysBetween(requestedDay, dayKey) > 7) {
+        throw new HttpError(422, "INVALID_DATE", "离线任务只能补录最近七天的日期。");
+      }
+      dayKey = requestedDay;
+    }
     const task = {
-      id: randomUUID(),
+      id: requestedId || randomUUID(),
       userId: user.id,
       text,
       completed: false,
-      dayKey: todayKey(new Date(createdAt)),
+      dayKey,
       createdAt,
       updatedAt: createdAt,
       deletedAt: null,
@@ -381,10 +508,18 @@ export function createApi({ repository, now = () => Date.now(), logger = console
     let created = false;
     for (let attempt = 0; attempt < 3 && !created; attempt += 1) {
       created = await repository.createTask(task);
-      if (!created) task.id = randomUUID();
+      if (created) break;
+      const existing = await repository.getTask(user.id, task.id);
+      if (existing && existing.userId === user.id) {
+        return json(200, { task: present(existing) });
+      }
+      if (requestedId) {
+        throw new HttpError(409, "TASK_ID_TAKEN", "这条离线任务标识已被占用。");
+      }
+      task.id = randomUUID();
     }
     if (!created) throw new Error("Could not allocate a task identifier");
-    return json(201, { task: publicTask(task) });
+    return json(201, { task: present(task) });
   }
 
   async function loadOwnedTask(userId, taskId) {
@@ -410,15 +545,12 @@ export function createApi({ repository, now = () => Date.now(), logger = console
     if (task.deletedAt) {
       throw new HttpError(410, "TASK_NOT_FOUND", "这条待办已经被删除了。");
     }
-    if (task.dayKey !== todayKey(new Date(now()))) {
-      throw new HttpError(409, "TASK_ARCHIVED", "新的一天已经开始，这条待办已经归档啦。");
-    }
     if (Boolean(task.completed) !== body.completed) {
       task.completed = body.completed;
       task.updatedAt = now();
       await repository.saveTask(task);
     }
-    return json(200, { task: publicTask(task) });
+    return json(200, { task: present(task) });
   }
 
   async function deleteTodo(req, url, taskId) {
@@ -431,21 +563,18 @@ export function createApi({ repository, now = () => Date.now(), logger = console
     task.deletedAt = at;
     task.updatedAt = at;
     await repository.saveTask(task);
-    return json(200, { task: publicTask(task) });
+    return json(200, { task: present(task) });
   }
 
   async function restoreTodo(req, url, taskId) {
     const { user } = await requireUser(req, url);
     const task = await loadOwnedTask(user.id, taskId);
-    if (task.dayKey !== todayKey(new Date(now()))) {
-      throw new HttpError(409, "TASK_ARCHIVED", "新的一天已经开始，这条待办已经归档啦。");
-    }
     if (task.deletedAt) {
       task.deletedAt = null;
       task.updatedAt = now();
       await repository.saveTask(task);
     }
-    return json(200, { task: publicTask(task) });
+    return json(200, { task: present(task) });
   }
 
   async function route(req, context) {
@@ -477,6 +606,12 @@ export function createApi({ repository, now = () => Date.now(), logger = console
     }
     if (pathname === "/api/todos" && method === "GET") {
       return listTodos(req, url);
+    }
+    if (pathname === "/api/todos/history" && method === "GET") {
+      return historyTodos(req, url);
+    }
+    if (pathname === "/api/todos/overdue" && method === "GET") {
+      return overdueTodos(req, url);
     }
     if (pathname === "/api/todos" && method === "POST") {
       return createTodo(req, url);

@@ -160,8 +160,8 @@ if ($portableSource.Count -eq 0) {
     throw '没有找到 portable exe。'
 }
 
-$installerPath = Join-Path $outDir 'Tide Notes Setup 1.0.0.exe'
-$portablePath = Join-Path $outDir 'Tide Notes 1.0.0 portable.exe'
+$installerPath = Join-Path $outDir 'Tide Notes Setup 1.1.0.exe'
+$portablePath = Join-Path $outDir 'Tide Notes 1.1.0 portable.exe'
 
 if ($setupSource[0].FullName -ne $installerPath) {
     Move-Item -LiteralPath $setupSource[0].FullName -Destination $installerPath -Force

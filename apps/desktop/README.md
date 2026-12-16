@@ -1,20 +1,20 @@
 # 潮汐清单 / Tide Notes Windows 桌面版
 
-版本：`1.0.0`。这是一个 Electron 桌面壳，加载线上站点 <https://tide-notes-today.netlify.app>，窗口默认 1280×800，最小 380×640。
+版本：`1.1.0`。这是一个 Electron 桌面壳，加载线上站点 <https://tide-notes-today.netlify.app>，窗口默认 1280×800，最小 380×640。
 
 ## 下载与安装
 
 构建产物位于仓库根目录的 `releases/windows/`：
 
-- `Tide Notes Setup 1.0.0.exe`：NSIS 安装器。双击安装，默认按用户安装，可修改安装目录，并创建桌面/开始菜单快捷方式。
-- `Tide Notes 1.0.0 portable.exe`：免安装 portable 可执行文件。双击即可运行，不写入安装目录。
+- `Tide Notes Setup 1.1.0.exe`：NSIS 安装器。双击安装，默认按用户安装，可修改安装目录，并创建桌面/开始菜单快捷方式。
+- `Tide Notes 1.1.0 portable.exe`：免安装 portable 可执行文件。双击即可运行，不写入安装目录。
 - `SHA256SUMS.txt`：上面两个 exe 的 SHA256。
 
 建议下载后先核对 SHA256：
 
 ```powershell
-Get-FileHash '.\Tide Notes Setup 1.0.0.exe' -Algorithm SHA256
-Get-FileHash '.\Tide Notes 1.0.0 portable.exe' -Algorithm SHA256
+Get-FileHash '.\Tide Notes Setup 1.1.0.exe' -Algorithm SHA256
+Get-FileHash '.\Tide Notes 1.1.0 portable.exe' -Algorithm SHA256
 ```
 
 ## 签名与 SmartScreen 说明
@@ -31,8 +31,8 @@ Get-FileHash '.\Tide Notes 1.0.0 portable.exe' -Algorithm SHA256
 
 ## 已知限制
 
-- 需要联网。桌面壳加载的是线上站点，没有内置离线副本。
-- 待办数据仍在云端，不是独立离线数据库；断网时无法正常使用。
+- 首次需要联网加载并注册 Service Worker；此后应用外壳与缓存数据可离线打开。
+- 断网时的新增/勾选/删除会进入本地同步队列，恢复网络后自动重放；账号登录仍需网络。
 - 不提供自动更新。升级需要手动下载新版本安装包。
 - 外部链接会用系统默认浏览器打开，不会在桌面壳内替换当前页面。
 - 当前只提供 Windows x64 产物。

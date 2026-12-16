@@ -254,6 +254,15 @@
               </button>
             </header>
 
+            <div class="view-switcher">
+              <nav class="view-tabs" role="tablist" aria-label="清单视图">
+                <button class="view-tab" id="today-tab" type="button" role="tab" aria-selected="true" aria-controls="today-panel">今天</button>
+                <button class="view-tab" id="history-tab" type="button" role="tab" aria-selected="false" aria-controls="history-panel">历史</button>
+              </nav>
+              <p class="cloud-state" id="cloud-state" data-state="synced" aria-live="polite"><span class="cloud-dot" aria-hidden="true"></span><span id="cloud-text">已同步云端</span></p>
+            </div>
+
+            <section class="todo-panel today-panel" id="today-panel" role="tabpanel" aria-labelledby="today-tab">
             <div class="todo-intro">
               <p class="panel-eyebrow"><span aria-hidden="true"></span><span id="today-kicker">12月15日 · 星期二</span></p>
               <h2 id="today-heading">今天，想完成什么？</h2>
@@ -293,7 +302,6 @@
 
             <div class="list-head">
               <h3 class="list-heading">我的清单</h3>
-              <p class="cloud-state" id="cloud-state" data-state="synced" aria-live="polite"><span class="cloud-dot" aria-hidden="true"></span><span id="cloud-text">已同步云端</span></p>
             </div>
 
             <div class="tasks-region" id="tasks-region" aria-busy="true">
@@ -337,6 +345,14 @@
                 </div>
 
                 <div class="task-groups" id="task-groups" hidden>
+                  <section class="task-group task-group--overdue" id="overdue-group" aria-labelledby="overdue-heading" hidden>
+                    <button class="group-heading group-heading--toggle" id="overdue-toggle" type="button" aria-expanded="true" aria-controls="overdue-list">
+                      <span class="group-title" id="overdue-heading">顺延事项</span>
+                      <span class="group-count" id="overdue-count">0</span>
+                      <svg class="group-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4" /></svg>
+                    </button>
+                    <ul class="task-list" id="overdue-list"></ul>
+                  </section>
                   <section class="task-group" id="active-group" aria-labelledby="active-heading" hidden>
                     <div class="group-heading">
                       <h3 id="active-heading">待完成</h3>
@@ -356,6 +372,56 @@
             </div>
 
             <p class="panel-footnote">只专注今天 <span aria-hidden="true">·</span> 你的清单已保存到云端</p>
+          </section>
+
+          <section class="todo-panel history-panel" id="history-panel" role="tabpanel" aria-labelledby="history-tab" hidden>
+            <div class="todo-intro history-intro">
+              <p class="panel-eyebrow"><span aria-hidden="true"></span>PAST TIDES</p>
+              <h2 id="history-heading">回头看看，<em>也已经走了很远。</em></h2>
+              <p class="todo-subheading">每一天的完成率都留在这里。慢慢翻，不用急。</p>
+            </div>
+
+            <div class="history-summary" id="history-summary" aria-label="历史统计">
+              <div class="history-stat history-stat--primary">
+                <span>按日平均完成率</span>
+                <strong id="history-avg-rate">0%</strong>
+              </div>
+              <div class="history-stat">
+                <span>总完成率</span>
+                <strong id="history-overall-rate">0%</strong>
+              </div>
+              <div class="history-stat">
+                <span>记录天数</span>
+                <strong id="history-recorded-days">0</strong>
+              </div>
+              <div class="history-stat">
+                <span>累计任务</span>
+                <strong id="history-total-tasks">0</strong>
+              </div>
+            </div>
+
+            <div class="history-region" id="history-region" aria-busy="true">
+              <div class="history-skeleton" id="history-loading" aria-hidden="true">
+                <div class="skeleton-row"><span class="skeleton-line skeleton-line--wide"></span></div>
+                <div class="skeleton-row"><span class="skeleton-line"></span></div>
+                <div class="skeleton-row"><span class="skeleton-line skeleton-line--short"></span></div>
+              </div>
+              <div class="history-error" id="history-error" role="alert" hidden>
+                <p id="history-error-text">历史记录暂时没能回来。</p>
+                <button class="secondary-button" id="history-retry" type="button">重新读取历史</button>
+              </div>
+              <div id="history-ready" hidden>
+                <div class="history-empty" id="history-empty" hidden>
+                  <div class="history-empty-mark" aria-hidden="true">～</div>
+                  <h3>还没有旧潮汐</h3>
+                  <p>先写下今天的小事，明天再回来翻这一页吧。</p>
+                </div>
+                <div class="history-days" id="history-days"></div>
+                <button class="secondary-button history-more" id="history-load-more" type="button" hidden>加载更多</button>
+              </div>
+            </div>
+
+            <p class="panel-footnote">过去的日子也值得被温柔收好 <span aria-hidden="true">·</span> 每次多读三十天</p>
           </section>
         </section>
       </main>

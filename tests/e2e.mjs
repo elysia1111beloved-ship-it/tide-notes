@@ -10,6 +10,7 @@
  *   ARTIFACT_DIR=tests/artifacts/prod
  */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -49,11 +50,13 @@ const report = {
   checks: [],
   consoleMessages: [],
   knownHostBadgeCspErrors: [],
+  knownHostBadgeOfflineErrors: [],
   failedRequests: [],
 };
 const unexpectedErrors = [];
 const steps = [];
 let currentStepName = "startup";
+let allowExpectedOfflineFailure = false;
 
 const browser = await chromium.launch(launchOptions);
 const contextA = await browser.newContext({
@@ -101,6 +104,17 @@ function attachDiagnostics(page, label) {
       const expectedNetworkStatus =
         /status of (401|409|410|422|429)\b/.test(text) &&
         text.startsWith("Failed to load resource:");
+      // Netlify's free plan injects its badge script at the edge. While the
+      // test is deliberately offline that host script cannot load; record it
+      // separately so app-generated failures still fail the suite.
+      if (
+        message.type() === "error" &&
+        text.includes("net::ERR_INTERNET_DISCONNECTED") &&
+        String(message.location().url || "").includes("/.netlify/scripts/hud")
+      ) {
+        report.knownHostBadgeOfflineErrors.push(text);
+        return;
+      }
       if (!expectedNetworkStatus && !text.includes("favicon.ico")) {
         unexpectedErrors.push(`[${label}] console ${message.type()}: ${text}`);
       }
@@ -108,6 +122,8 @@ function attachDiagnostics(page, label) {
   });
   page.on("requestfailed", (request) => {
     report.failedRequests.push({ page: label, step: currentStepName, url: request.url(), error: request.failure()?.errorText });
+    if (allowExpectedOfflineFailure && request.url().includes("/.netlify/scripts/hud")) return;
+    if (allowExpectedOfflineFailure && request.url().includes("/api/todos")) return;
     unexpectedErrors.push(`[${label}] (${currentStepName}) request failed: ${request.method()} ${request.url()} ${request.failure()?.errorText}`);
   });
 }
@@ -135,6 +151,7 @@ async function waitIdle(page) {
   await page.waitForFunction(
     () =>
       document.querySelector("#cloud-state")?.dataset.state === "synced" &&
+      document.querySelector("#tasks-region")?.getAttribute("aria-busy") === "false" &&
       document.querySelectorAll(".task-item.is-pending").length === 0 &&
       document.querySelector("#add-button")?.disabled === false &&
       document.querySelector("#add-button")?.getAttribute("aria-busy") === "false",
@@ -154,6 +171,23 @@ async function poll(callback, message, timeout = 9000) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error(`${message}${lastError ? ` (${lastError.message})` : ""}`);
+}
+
+function shanghaiDayKey(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function shiftDayKey(dayKey, deltaDays) {
+  const date = new Date(`${dayKey}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + deltaDays);
+  return date.toISOString().slice(0, 10);
 }
 
 async function assertNoHorizontalOverflow(page, label) {
@@ -486,6 +520,87 @@ try {
     assert.equal(await pageA.locator("#today-heading").innerText(), "今天都完成啦。");
   });
 
+  let yesterdayKey = "";
+  let carriedText = "";
+  let carriedId = "";
+  await step("跨天顺延：过去的 dayKey 出现在顺延分组并显示已拖天数", async () => {
+    yesterdayKey = shiftDayKey(shanghaiDayKey(), -1);
+    carriedText = `昨日顺延 ${runId}`;
+    carriedId = randomUUID();
+    const created = await pageA.evaluate(
+      async ({ id, text, dayKey }) => {
+        const response = await fetch("/api/todos", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id, text, dayKey }),
+        });
+        return { status: response.status, body: await response.json() };
+      },
+      { id: carriedId, text: carriedText, dayKey: yesterdayKey },
+    );
+    assert.ok([200, 201].includes(created.status), JSON.stringify(created));
+
+    await pageA.reload({ waitUntil: "networkidle" });
+    await pageA.locator("#todo-view").waitFor({ state: "visible" });
+    await waitIdle(pageA);
+    await pageA.locator("#overdue-group").waitFor({ state: "visible" });
+    const carried = taskIn(pageA.locator("#overdue-list"), carriedText);
+    assert.equal(await carried.count(), 1);
+    assert.match(await carried.locator(".overdue-badge").innerText(), /已拖 1 天/);
+    await screenshot(pageA, "desktop-overdue.png");
+  });
+
+  await step("历史视图：按日期倒序列出旧任务并显示平均完成率", async () => {
+    await pageA.locator("#history-tab").click();
+    await pageA.locator("#history-panel").waitFor({ state: "visible" });
+    await pageA.locator(`.history-day[data-date="${yesterdayKey}"]`).waitFor({ state: "visible" });
+    const avgRate = await pageA.locator("#history-avg-rate").innerText();
+    assert.match(avgRate, /^\d+%$/);
+    assert.notEqual(avgRate, "0%");
+    assert.ok((await pageA.locator(".history-day").count()) >= 2);
+    assert.equal(
+      await taskIn(pageA.locator(`.history-day[data-date="${yesterdayKey}"]`), carriedText).count(),
+      1,
+    );
+    await assertNoHorizontalOverflow(pageA, "desktop history");
+    await assertA11yBasics(pageA, "desktop history");
+    await screenshot(pageA, "desktop-history.png", { fullPage: true });
+  });
+
+  await step("顺延事项可勾选完成、跨日删除与撤销", async () => {
+    await pageA.locator("#today-tab").click();
+    const carried = taskIn(pageA.locator("#overdue-list"), carriedText);
+    await carried.locator(".task-toggle").click();
+    await waitIdle(pageA);
+    assert.equal(await pageA.locator("#overdue-group").isHidden(), true);
+
+    await pageA.locator("#history-tab").click();
+    const historic = taskIn(pageA.locator(`.history-day[data-date="${yesterdayKey}"]`), carriedText);
+    assert.equal(await historic.locator(".task-checkbox").isChecked(), true);
+
+    const deleteResponse = pageA.waitForResponse(
+      (response) =>
+        response.url().includes(`/api/todos/${carriedId}`) &&
+        response.request().method() === "DELETE" &&
+        response.status() === 200,
+    );
+    await historic.locator(".task-delete").click();
+    await deleteResponse;
+    await waitIdle(pageA);
+    assert.equal(
+      await pageA.locator(`.history-day[data-date="${yesterdayKey}"] .task-item`).count(),
+      0,
+    );
+
+    await pageA.locator("#toast-action").click();
+    await waitIdle(pageA);
+    assert.equal(
+      await taskIn(pageA.locator(`.history-day[data-date="${yesterdayKey}"]`), carriedText).count(),
+      1,
+    );
+    await pageA.locator("#today-tab").click();
+  });
+
   await step("退出登录：会话失效、受保护数据不可再取", async () => {
     const responsePromise = pageA.waitForResponse(
       (response) => response.url().endsWith("/api/auth/logout") && response.request().method() === "POST",
@@ -617,8 +732,24 @@ try {
     await pageB.locator("#todo-view").waitFor({ state: "visible" });
     await waitIdle(pageB);
     await waitText(pageB, "#remaining-count", "1");
-    assert.equal(await pageB.locator(".task-item").count(), 2);
+    assert.equal(await pageB.locator("#today-panel .task-item").count(), 2);
     await assertNoHorizontalOverflow(pageB, "mobile reload 390");
+  });
+
+  await step("手机端历史视图：统计卡与往日清单不溢出、可切换回今天", async () => {
+    await pageB.locator("#history-tab").tap();
+    await pageB.locator("#history-panel").waitFor({ state: "visible" });
+    await pageB.waitForFunction(
+      () => document.querySelector("#history-ready")?.hidden === false,
+    );
+    assert.match(await pageB.locator("#history-avg-rate").innerText(), /^\d+%$/);
+    assert.match(await pageB.locator("#history-recorded-days").innerText(), /^[1-9]\d*$/);
+    assert.ok((await pageB.locator(".history-day").count()) >= 1);
+    await assertNoHorizontalOverflow(pageB, "mobile history 390");
+    await screenshot(pageB, "mobile-history.png", { fullPage: true });
+    await pageB.locator("#today-tab").tap();
+    await pageB.locator("#today-panel").waitFor({ state: "visible" });
+    await waitText(pageB, "#remaining-count", "1");
   });
 
   await step("窄屏 360px / 320px 与横屏宽度下仍无横向溢出", async () => {
@@ -670,6 +801,84 @@ try {
     });
     assert.equal(foreign.status, 410);
     assert.equal(foreign.body.error.code, "TASK_NOT_FOUND");
+  });
+
+  const contextC = await browser.newContext({
+    viewport: { width: 1280, height: 820 },
+    deviceScaleFactor: 1,
+    locale: "zh-CN",
+    colorScheme: "light",
+  });
+  const pageC = await contextC.newPage();
+  pageC.setDefaultTimeout(16000);
+  attachDiagnostics(pageC, "offline");
+
+  await step("离线使用：新增与勾选立即生效、断网重开仍在，联网后自动同步", async () => {
+    await pageC.goto(baseUrl, { waitUntil: "networkidle" });
+    await registerThroughUi(pageC, {
+      email: `offline.e2e.${runId}@example.com`,
+      password: "Offline-tide-2026!",
+    });
+    await pageC.locator("#todo-view").waitFor({ state: "visible" });
+    await waitIdle(pageC);
+
+    // Ensure the service worker controls the page and has cached this account's
+    // API snapshots before going offline.
+    await pageC.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) {
+        await new Promise((resolve) => {
+          navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true });
+          setTimeout(resolve, 3000);
+        });
+      }
+    });
+    await pageC.reload({ waitUntil: "networkidle" });
+    await pageC.locator("#todo-view").waitFor({ state: "visible" });
+    await waitIdle(pageC);
+
+    allowExpectedOfflineFailure = true;
+    await contextC.setOffline(true);
+    await pageC.locator("#task-input").fill("离线也要记得喝水");
+    await pageC.locator("#add-button").click();
+    await pageC.waitForFunction(() =>
+      document.querySelector("#active-list")?.textContent.includes("离线也要记得喝水"),
+    );
+    await waitText(pageC, "#cloud-text", "离线待同步 1 项");
+
+    // Reloading while still offline must boot from the cached shell + local data.
+    await pageC.reload({ waitUntil: "domcontentloaded" });
+    await pageC.locator("#todo-view").waitFor({ state: "visible" });
+    assert.equal(await taskIn(pageC.locator("#active-list"), "离线也要记得喝水").count(), 1);
+    await waitText(pageC, "#cloud-text", "离线待同步 1 项");
+
+    // Checking a task offline is also queued and applied immediately.
+    await taskIn(pageC.locator("#active-list"), "离线也要记得喝水").locator(".task-toggle").click();
+    await waitText(pageC, "#remaining-count", "0");
+    await waitText(pageC, "#cloud-text", "离线待同步 2 项");
+
+    await contextC.setOffline(false);
+    await pageC.evaluate(() => window.dispatchEvent(new Event("online")));
+    await waitIdle(pageC);
+    await waitText(pageC, "#cloud-text", "已同步云端");
+
+    await pageC.reload({ waitUntil: "networkidle" });
+    await pageC.locator("#todo-view").waitFor({ state: "visible" });
+    await waitIdle(pageC);
+    const synced = taskIn(pageC.locator("#done-list"), "离线也要记得喝水");
+    assert.equal(await synced.count(), 1);
+    assert.equal(await synced.locator(".task-checkbox").isChecked(), true);
+
+    const swState = await pageC.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+      return {
+        controlled: Boolean(navigator.serviceWorker.controller),
+        caches: await caches.keys(),
+      };
+    });
+    assert.ok(swState.caches.some((key) => key.startsWith("tide-notes-v3")));
+    allowExpectedOfflineFailure = false;
+    await screenshot(pageC, "desktop-offline-synced.png");
   });
 
   await step("静态资源与安全响应头：CSP、图标、manifest", async () => {

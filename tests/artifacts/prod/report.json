@@ -1,7 +1,7 @@
 {
   "baseUrl": "https://tide-notes-today.netlify.app",
-  "startedAt": "2026-12-15T10:33:06.275Z",
-  "runId": "mxokceebez",
+  "startedAt": "2026-12-16T03:41:45.291Z",
+  "runId": "mxpl393f9n",
   "screenshots": [
     "tests/artifacts/prod/desktop-auth.png",
     "tests/artifacts/prod/desktop-empty.png",
@@ -9,94 +9,123 @@
     "tests/artifacts/prod/desktop-progress.png",
     "tests/artifacts/prod/desktop-all-done.png",
     "tests/artifacts/prod/desktop-undo-toast.png",
+    "tests/artifacts/prod/desktop-overdue.png",
+    "tests/artifacts/prod/desktop-history.png",
     "tests/artifacts/prod/mobile-auth.png",
     "tests/artifacts/prod/mobile-empty.png",
     "tests/artifacts/prod/mobile-tasks.png",
     "tests/artifacts/prod/mobile-progress.png",
+    "tests/artifacts/prod/mobile-history.png",
     "tests/artifacts/prod/mobile-320-tasks.png",
     "tests/artifacts/prod/mobile-360-tasks.png",
-    "tests/artifacts/prod/mobile-320-auth.png"
+    "tests/artifacts/prod/mobile-320-auth.png",
+    "tests/artifacts/prod/desktop-offline-synced.png"
   ],
   "checks": [
     {
       "name": "访客打开网站：登录页可见、未登录拿不到清单",
       "status": "passed",
-      "elapsedMs": 3362
+      "elapsedMs": 3380
     },
     {
       "name": "注册表单：前端校验、密码显示切换、空白不可注册",
       "status": "passed",
-      "elapsedMs": 515
+      "elapsedMs": 544
     },
     {
       "name": "创建账号并进入空清单，云端会话已建立",
       "status": "passed",
-      "elapsedMs": 1895
+      "elapsedMs": 2039
     },
     {
       "name": "空白任务不提交、不添加，也不发请求",
       "status": "passed",
-      "elapsedMs": 451
+      "elapsedMs": 529
     },
     {
       "name": "新增两项待办：回车与按钮都可用，计数实时更新",
       "status": "passed",
-      "elapsedMs": 1645
+      "elapsedMs": 2687
     },
     {
       "name": "勾选完成、撤回完成、全部完成：剩余计数与进度环正确",
       "status": "passed",
-      "elapsedMs": 3790
+      "elapsedMs": 7159
     },
     {
       "name": "删除待办、撤销删除，云端状态与界面一致",
       "status": "passed",
-      "elapsedMs": 2892
+      "elapsedMs": 3791
     },
     {
       "name": "刷新页面后会话与云端清单仍然保留",
       "status": "passed",
-      "elapsedMs": 1972
+      "elapsedMs": 1946
+    },
+    {
+      "name": "跨天顺延：过去的 dayKey 出现在顺延分组并显示已拖天数",
+      "status": "passed",
+      "elapsedMs": 2669
+    },
+    {
+      "name": "历史视图：按日期倒序列出旧任务并显示平均完成率",
+      "status": "passed",
+      "elapsedMs": 834
+    },
+    {
+      "name": "顺延事项可勾选完成、跨日删除与撤销",
+      "status": "passed",
+      "elapsedMs": 3690
     },
     {
       "name": "退出登录：会话失效、受保护数据不可再取",
       "status": "passed",
-      "elapsedMs": 2028
+      "elapsedMs": 1973
     },
     {
       "name": "错误密码有明确提示，正确密码可重新登录并取回清单",
       "status": "passed",
-      "elapsedMs": 2470
+      "elapsedMs": 2479
     },
     {
       "name": "手机 390px：登录页可用、无横向溢出、触控目标够大",
       "status": "passed",
-      "elapsedMs": 2644
+      "elapsedMs": 2878
     },
     {
       "name": "手机端：注册第二个账号，与第一个账号的数据完全隔离",
       "status": "passed",
-      "elapsedMs": 2514
+      "elapsedMs": 2492
     },
     {
       "name": "手机端：建议填入、新增、勾选、删除与撤销全部可用",
       "status": "passed",
-      "elapsedMs": 6194
+      "elapsedMs": 9023
+    },
+    {
+      "name": "手机端历史视图：统计卡与往日清单不溢出、可切换回今天",
+      "status": "passed",
+      "elapsedMs": 818
     },
     {
       "name": "窄屏 360px / 320px 与横屏宽度下仍无横向溢出",
       "status": "passed",
-      "elapsedMs": 6627
+      "elapsedMs": 6314
     },
     {
       "name": "桌面端确认第一个账号仍保留自己的数据（服务端隔离）",
       "status": "passed",
-      "elapsedMs": 2927
+      "elapsedMs": 2948
+    },
+    {
+      "name": "离线使用：新增与勾选立即生效、断网重开仍在，联网后自动同步",
+      "status": "passed",
+      "elapsedMs": 10278
     },
     {
       "name": "静态资源与安全响应头：CSP、图标、manifest",
       "status": "passed",
-      "elapsedMs": 2116
+      "elapsedMs": 1137
     }
   ],
   "consoleMessages": [
@@ -114,6 +143,16 @@
       "page": "desktop",
       "type": "error",
       "text": "Failed to load resource: the server responded with a status of 401 ()"
+    },
+    {
+      "page": "desktop",
+      "type": "error",
+      "text": "Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-UtYzwzRCG0SEVZl9SG1P9GuK2HmA+gGpYt860l+Q87w='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    },
+    {
+      "page": "desktop",
+      "type": "error",
+      "text": "Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
     },
     {
       "page": "desktop",
@@ -179,6 +218,41 @@
       "page": "desktop",
       "type": "error",
       "text": "Failed to load resource: the server responded with a status of 410 ()"
+    },
+    {
+      "page": "offline",
+      "type": "error",
+      "text": "Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-A2hb+uh9uuQHmNPrd2tBA10e8oNUzUDc0xEPZYbtKzg='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    },
+    {
+      "page": "offline",
+      "type": "error",
+      "text": "Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    },
+    {
+      "page": "offline",
+      "type": "error",
+      "text": "Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-A2hb+uh9uuQHmNPrd2tBA10e8oNUzUDc0xEPZYbtKzg='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    },
+    {
+      "page": "offline",
+      "type": "error",
+      "text": "Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    },
+    {
+      "page": "offline",
+      "type": "error",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "page": "offline",
+      "type": "error",
+      "text": "Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-A2hb+uh9uuQHmNPrd2tBA10e8oNUzUDc0xEPZYbtKzg='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    },
+    {
+      "page": "offline",
+      "type": "error",
+      "text": "Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
     }
   ],
   "knownHostBadgeCspErrors": [
@@ -188,15 +262,33 @@
     "Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
     "Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-UtYzwzRCG0SEVZl9SG1P9GuK2HmA+gGpYt860l+Q87w='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
     "Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
+    "Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-UtYzwzRCG0SEVZl9SG1P9GuK2HmA+gGpYt860l+Q87w='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
     "Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-3y5TlF5zG6/2W5bLJcFMMnGWSDYZMPAJMXGh07elcnY='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
     "Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
     "Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-3y5TlF5zG6/2W5bLJcFMMnGWSDYZMPAJMXGh07elcnY='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
     "Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
     "Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-UtYzwzRCG0SEVZl9SG1P9GuK2HmA+gGpYt860l+Q87w='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
+    "Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-A2hb+uh9uuQHmNPrd2tBA10e8oNUzUDc0xEPZYbtKzg='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
+    "Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-A2hb+uh9uuQHmNPrd2tBA10e8oNUzUDc0xEPZYbtKzg='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
+    "Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-A2hb+uh9uuQHmNPrd2tBA10e8oNUzUDc0xEPZYbtKzg='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
     "Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
   ],
-  "failedRequests": [],
-  "finishedAt": "2026-12-15T10:33:50.759Z",
+  "knownHostBadgeOfflineErrors": [
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+  ],
+  "failedRequests": [
+    {
+      "page": "offline",
+      "step": "离线使用：新增与勾选立即生效、断网重开仍在，联网后自动同步",
+      "url": "https://tide-notes-today.netlify.app/.netlify/scripts/hud?variant=public",
+      "error": "net::ERR_INTERNET_DISCONNECTED"
+    }
+  ],
+  "finishedAt": "2026-12-16T03:42:55.564Z",
   "passed": true,
   "testedTasks": {
     "text": "完成周报",

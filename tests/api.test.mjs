@@ -287,7 +287,9 @@ describe("today tasks", () => {
     assert.deepEqual(Object.keys(firstTask).sort(), [
       "completed",
       "createdAt",
+      "dayKey",
       "id",
+      "overdueDays",
       "text",
       "updatedAt",
     ]);
@@ -438,13 +440,21 @@ describe("today tasks", () => {
     assert.deepEqual(list.tasks, []);
     assert.deepEqual(list.stats, { total: 0, remaining: 0, completed: 0 });
 
+    const overdue = await (await h.request("/api/todos/overdue", { cookie })).json();
+    assert.equal(overdue.date, "2026-12-16");
+    assert.equal(overdue.tasks.length, 1);
+    assert.equal(overdue.tasks[0].id, oldTask.id);
+    assert.equal(overdue.tasks[0].overdueDays, 1);
+
     const staleToggle = await h.request(`/api/todos/${oldTask.id}`, {
       method: "PATCH",
       cookie,
       body: { completed: true },
     });
-    assert.equal(staleToggle.status, 409);
-    assert.equal((await staleToggle.json()).error.code, "TASK_ARCHIVED");
+    assert.equal(staleToggle.status, 200);
+    assert.equal((await staleToggle.json()).task.completed, true);
+    const overdueAfter = await (await h.request("/api/todos/overdue", { cookie })).json();
+    assert.equal(overdueAfter.tasks.length, 0);
 
     const fresh = await h.request("/api/todos", {
       method: "POST",
@@ -455,6 +465,93 @@ describe("today tasks", () => {
     list = await (await h.request("/api/todos", { cookie })).json();
     assert.deepEqual(list.tasks.map((t) => t.text), ["新的一天，新的清单"]);
     assert.equal(list.stats.remaining, 1);
+  });
+
+  test("history groups days, computes per-day and average completion rates", async () => {
+    const h = harness({ start: Date.parse("2026-12-10T04:00:00.000Z") });
+    const { cookie } = await register(h.request, "history@example.com");
+    const add = (text, completed = false) =>
+      h.request("/api/todos", {
+        method: "POST",
+        cookie,
+        body: { text, ...(completed ? {} : {}) },
+      });
+
+    const day10a = (await (await add("第一天完成")).json()).task;
+    await h.request(`/api/todos/${day10a.id}`, {
+      method: "PATCH",
+      cookie,
+      body: { completed: true },
+    });
+    await add("第一天未完成");
+
+    h.clock.now = Date.parse("2026-12-12T04:00:00.000Z");
+    await add("第三天");
+
+    const before = await (await h.request("/api/todos/history?days=7", { cookie })).json();
+    assert.deepEqual(before.days.map((d) => d.date), ["2026-12-12", "2026-12-10"]);
+    assert.deepEqual(before.days[1].stats, { total: 2, completed: 1, remaining: 1, rate: 50 });
+    assert.deepEqual(before.stats, {
+      recordedDays: 2,
+      totalTasks: 3,
+      completedTasks: 1,
+      avgCompletionRate: 25,
+      overallRate: 33,
+    });
+
+    const limited = await (await h.request("/api/todos/history?days=1", { cookie })).json();
+    assert.equal(limited.days.length, 1);
+    assert.equal(limited.days[0].date, "2026-12-12");
+    assert.equal(limited.stats.recordedDays, 1);
+
+    const paged = await (await h.request("/api/todos/history?before=2026-12-12", { cookie })).json();
+    assert.deepEqual(paged.days.map((d) => d.date), ["2026-12-10"]);
+
+    const invalid = await h.request("/api/todos/history?days=9999", { cookie });
+    assert.equal(invalid.status, 200);
+    assert.ok((await invalid.json()).days.length <= 90);
+  });
+
+  test("offline-created tasks are idempotent and keep their original day", async () => {
+    const h = harness({ start: Date.parse("2026-12-14T04:00:00.000Z") });
+    const { cookie } = await register(h.request, "offline@example.com");
+    const clientId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const body = {
+      id: clientId,
+      text: "离线时写下的小事",
+      dayKey: "2026-12-14",
+    };
+    const first = await h.request("/api/todos", { method: "POST", cookie, body });
+    assert.equal(first.status, 201);
+    assert.equal((await first.json()).task.id, clientId);
+
+    h.clock.now = Date.parse("2026-12-16T04:00:00.000Z");
+    const retry = await h.request("/api/todos", { method: "POST", cookie, body });
+    assert.equal(retry.status, 200);
+    const retryTask = (await retry.json()).task;
+    assert.equal(retryTask.id, clientId);
+    assert.equal(retryTask.dayKey, "2026-12-14");
+    assert.equal(retryTask.overdueDays, 2);
+
+    const overdue = await (await h.request("/api/todos/overdue", { cookie })).json();
+    assert.deepEqual(overdue.tasks.map((t) => t.id), [clientId]);
+    assert.equal(overdue.tasks[0].overdueDays, 2);
+
+    const badId = await h.request("/api/todos", {
+      method: "POST",
+      cookie,
+      body: { id: "not-a-uuid", text: "无效离线标识" },
+    });
+    assert.equal(badId.status, 422);
+    assert.equal((await badId.json()).error.code, "INVALID_TASK_ID");
+
+    const future = await h.request("/api/todos", {
+      method: "POST",
+      cookie,
+      body: { id: "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff", text: "未来的事", dayKey: "2027-01-01" },
+    });
+    assert.equal(future.status, 422);
+    assert.equal((await future.json()).error.code, "INVALID_DATE");
   });
 });
 

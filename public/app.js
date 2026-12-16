@@ -24,6 +24,10 @@ const els = {
   userAvatar: $("user-avatar"),
   userEmail: $("user-email"),
   logoutButton: $("logout-button"),
+  todayTab: $("today-tab"),
+  historyTab: $("history-tab"),
+  todayPanel: $("today-panel"),
+  historyPanel: $("history-panel"),
   todayKicker: $("today-kicker"),
   todayHeading: $("today-heading"),
   todaySubheading: $("today-subheading"),
@@ -44,6 +48,10 @@ const els = {
   tasksReady: $("tasks-ready"),
   emptyState: $("empty-state"),
   taskGroups: $("task-groups"),
+  overdueGroup: $("overdue-group"),
+  overdueToggle: $("overdue-toggle"),
+  overdueList: $("overdue-list"),
+  overdueCount: $("overdue-count"),
   activeGroup: $("active-group"),
   doneGroup: $("done-group"),
   activeCount: $("active-count"),
@@ -52,6 +60,20 @@ const els = {
   doneList: $("done-list"),
   cloudState: $("cloud-state"),
   cloudText: $("cloud-text"),
+  historyHeading: $("history-heading"),
+  historyAvgRate: $("history-avg-rate"),
+  historyOverallRate: $("history-overall-rate"),
+  historyRecordedDays: $("history-recorded-days"),
+  historyTotalTasks: $("history-total-tasks"),
+  historyRegion: $("history-region"),
+  historyLoading: $("history-loading"),
+  historyError: $("history-error"),
+  historyErrorText: $("history-error-text"),
+  historyRetry: $("history-retry"),
+  historyReady: $("history-ready"),
+  historyEmpty: $("history-empty"),
+  historyDays: $("history-days"),
+  historyLoadMore: $("history-load-more"),
   brandDate: $("brand-date"),
   brandWeekday: $("brand-weekday"),
   toast: $("toast"),
@@ -66,20 +88,47 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/u;
 const MAX_TASK_LENGTH = 120;
 const MAX_PASSWORD_LENGTH = 128;
 const MIN_PASSWORD_LENGTH = 8;
+const MAX_REPLAYS = 5;
+const HISTORY_PAGE_SIZE = 30;
+const STORAGE_PREFIX = "tide.";
+
+const defaultHistoryStats = () => ({
+  recordedDays: 0,
+  totalTasks: 0,
+  completedTasks: 0,
+  avgCompletionRate: 0,
+  overallRate: 0,
+});
 
 const state = {
   user: null,
   epoch: 0,
   authMode: "login",
   authPending: false,
+  view: "today",
   tasks: [],
   date: "",
   loaded: false,
   loadingTodos: false,
+  refreshing: false,
   loadSeq: 0,
   addPending: false,
   loggingOut: false,
-  pendingIds: new Set(),
+  overdueTasks: [],
+  overdueExpanded: true,
+  historyDays: [],
+  historyStats: defaultHistoryStats(),
+  historyLoaded: false,
+  historyLoading: false,
+  historyHasMore: false,
+  historyBefore: null,
+  historyError: "",
+  pendingOps: [],
+  syncing: false,
+  syncError: false,
+  cloudError: false,
+  retryTimer: null,
+  mutationSeq: 0,
   animateId: null,
   toast: null,
   toastTimer: null,
@@ -166,11 +215,35 @@ const dayLabelFormatter = new Intl.DateTimeFormat("zh-CN", {
   weekday: "long",
 });
 
+const historyDateFormatter = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "UTC",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  weekday: "long",
+});
+
 function shanghaiDayKey(date = new Date()) {
   const values = Object.fromEntries(
     dayKeyFormatter.formatToParts(date).map((part) => [part.type, part.value]),
   );
   return `${values.year}-${values.month}-${values.day}`;
+}
+
+function formatHistoryDate(dayKey) {
+  const date = new Date(`${dayKey}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime())) return dayKey;
+  const values = Object.fromEntries(
+    historyDateFormatter.formatToParts(date).map((part) => [part.type, part.value]),
+  );
+  return `${Number(values.month)}月${Number(values.day)}日 · ${values.weekday || ""}`.trim();
+}
+
+function daysBetweenKeys(fromDayKey, toDayKey) {
+  const from = Date.parse(`${fromDayKey}T00:00:00.000Z`);
+  const to = Date.parse(`${toDayKey}T00:00:00.000Z`);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return 0;
+  return Math.max(0, Math.round((to - from) / 86400000));
 }
 
 function updateDateLabels() {
@@ -182,6 +255,146 @@ function updateDateLabels() {
   els.brandDate.textContent = dateLabel;
   els.brandWeekday.textContent = weekday;
   els.todayKicker.textContent = weekday ? `${dateLabel} · ${weekday}` : dateLabel;
+}
+
+/* --------------------------------------------------------------------------
+   Local cache (all keys are prefixed with tide.)
+   -------------------------------------------------------------------------- */
+
+function storageKey(name) {
+  return `${STORAGE_PREFIX}${state.user?.id || "anon"}.${name}`;
+}
+
+function readLocal(name, fallback) {
+  try {
+    const raw = localStorage.getItem(storageKey(name));
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLocal(name, value) {
+  try {
+    localStorage.setItem(storageKey(name), JSON.stringify(value));
+  } catch {
+    // A full or disabled localStorage must never break the live UI.
+  }
+}
+
+function readLastUser() {
+  try {
+    const raw = localStorage.getItem(`${STORAGE_PREFIX}lastUser`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearLocalData() {
+  try {
+    const keys = Object.keys(localStorage).filter((key) => key.startsWith(STORAGE_PREFIX));
+    for (const key of keys) localStorage.removeItem(key);
+  } catch {
+    // Ignore unavailable storage.
+  }
+}
+
+function persistLocal() {
+  if (!state.user) return;
+  writeLocal("today", { date: state.date, tasks: state.tasks, savedAt: Date.now() });
+  writeLocal("overdue", { tasks: state.overdueTasks, savedAt: Date.now() });
+  writeLocal("history", {
+    days: state.historyDays,
+    stats: state.historyStats,
+    hasMore: state.historyHasMore,
+    before: state.historyBefore,
+    savedAt: Date.now(),
+  });
+  writeLocal("pendingOps", state.pendingOps);
+  try {
+    localStorage.setItem(`${STORAGE_PREFIX}lastUser`, JSON.stringify(state.user));
+  } catch {
+    // Ignore unavailable storage.
+  }
+}
+
+function hydrateLocal() {
+  const today = readLocal("today", null);
+  const overdue = readLocal("overdue", null);
+  const history = readLocal("history", null);
+  const pending = readLocal("pendingOps", []);
+
+  state.tasks = Array.isArray(today?.tasks) ? today.tasks : [];
+  state.date = today?.date || "";
+  state.loaded = Boolean(today?.savedAt);
+  state.overdueTasks = Array.isArray(overdue?.tasks) ? overdue.tasks : [];
+  state.historyDays = Array.isArray(history?.days) ? history.days : [];
+  state.historyStats = history?.stats || defaultHistoryStats();
+  state.historyHasMore = Boolean(history?.hasMore);
+  state.historyBefore = history?.before || null;
+  state.historyLoaded = Boolean(history?.savedAt || state.historyDays.length);
+  state.pendingOps = Array.isArray(pending)
+    ? pending.filter((op) => op && typeof op.type === "string")
+    : [];
+  state.syncError = state.pendingOps.some((op) => Number(op.attempts) >= MAX_REPLAYS);
+  if (state.loaded && state.date && state.date < shanghaiDayKey()) {
+    rolloverLocalDay();
+  }
+}
+
+/**
+ * When the clock crosses midnight while offline (or before the first online
+ * refresh returns), move yesterday's unfinished local tasks into "顺延事项"
+ * immediately so the UI never presents yesterday's list as today's.
+ */
+function rolloverLocalDay(today = shanghaiDayKey()) {
+  if (!state.user || !state.loaded || !state.date || state.date >= today) return false;
+  const previousDay = state.date;
+  const previousTasks = state.tasks.map((task) => ({ ...task }));
+
+  if (previousTasks.length > 0) {
+    let day = state.historyDays.find((item) => item.date === previousDay);
+    if (!day) {
+      day = { date: previousDay, tasks: [], stats: {} };
+      state.historyDays.push(day);
+    }
+    if (!Array.isArray(day.tasks)) day.tasks = [];
+    for (const task of previousTasks) {
+      const taskDay = task.dayKey || previousDay;
+      if (taskDay === previousDay && !task.completed) {
+        task.overdueDays = daysBetweenKeys(previousDay, today);
+      }
+      if (taskDay === previousDay && !day.tasks.some((item) => item.id === task.id)) {
+        day.tasks.push(task);
+      }
+      if (
+        taskDay === previousDay &&
+        !task.completed &&
+        !state.overdueTasks.some((item) => item.id === task.id)
+      ) {
+        state.overdueTasks.push(task);
+      }
+    }
+  }
+
+  state.tasks = [];
+  state.date = today;
+  recalcHistoryDerived();
+  persistLocal();
+  return true;
+}
+
+function createUuid() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  // This fallback should only be reached on a non-secure development origin.
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/gu, (char) => {
+    const random = Math.floor(Math.random() * 16);
+    const value = char === "x" ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  });
 }
 
 /* --------------------------------------------------------------------------
@@ -209,14 +422,35 @@ function summarize() {
   return { total, completed, remaining: total - completed };
 }
 
-function setCloud(status) {
-  const labels = {
-    syncing: "正在同步…",
-    synced: "已同步云端",
-    error: "同步遇到点问题",
-  };
+function updateCloudStatus() {
+  if (!els.cloudState || !els.cloudText) return;
+  let status = "synced";
+  let label = "已同步云端";
+
+  if (state.syncing || state.refreshing) {
+    status = "syncing";
+    label = "同步中…";
+  } else if (state.pendingOps.length > 0) {
+    status = state.syncError ? "error" : "pending";
+    label = state.syncError
+      ? "同步遇到问题"
+      : `离线待同步 ${state.pendingOps.length} 项`;
+  } else if (navigator.onLine === false) {
+    status = "offline";
+    label = "离线 · 使用本地缓存";
+  } else if (state.cloudError) {
+    status = "error";
+    label = "同步遇到问题";
+  }
+
   els.cloudState.dataset.state = status;
-  els.cloudText.textContent = labels[status] || labels.synced;
+  els.cloudText.textContent = label;
+}
+
+function setCloud(status) {
+  if (status === "error") state.cloudError = true;
+  if (status === "synced") state.cloudError = false;
+  updateCloudStatus();
 }
 
 function shorten(text, limit = 18) {
@@ -275,10 +509,8 @@ function showToast(message, { type = "info", actionLabel = "", onAction = null, 
 
   els.toast.hidden = false;
   els.toast.classList.remove("is-visible");
-  // Restart the enter transition when a second toast replaces the first.
   void els.toast.offsetWidth;
   els.toast.classList.add("is-visible");
-
   state.toastTimer = window.setTimeout(() => hideToast(generation), duration);
 }
 
@@ -286,7 +518,35 @@ function showUndoToast(task) {
   showToast(`已删除「${shorten(task.text)}」`, {
     duration: 6500,
     actionLabel: "撤销",
-    onAction: () => undoDelete(task.id),
+    onAction: () => undoDelete(task),
+  });
+}
+
+/* --------------------------------------------------------------------------
+   Service worker messaging
+   -------------------------------------------------------------------------- */
+
+function postSwMessage(message) {
+  if (!("serviceWorker" in navigator)) return;
+  navigator.serviceWorker.ready
+    .then((registration) => {
+      const worker = registration.active || registration.waiting || registration.installing;
+      worker?.postMessage(message);
+    })
+    .catch(() => {});
+}
+
+function registerServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  window.addEventListener("load", () => {
+    navigator.serviceWorker
+      .register("/sw.js", { scope: "/" })
+      .then(() => {
+        // Never overwrite a persisted user scope with "anon" while boot is
+        // still restoring the session. enterApp() sends the real scope.
+        if (state.user?.id) postSwMessage({ type: "tide.scope", scope: state.user.id });
+      })
+      .catch(() => {});
   });
 }
 
@@ -390,15 +650,31 @@ function resetSignedInState() {
   state.epoch += 1;
   state.loadSeq += 1;
   window.clearTimeout(state.visibilityTimer);
+  window.clearTimeout(state.retryTimer);
   state.visibilityTimer = null;
+  state.retryTimer = null;
   state.user = null;
+  state.view = "today";
   state.tasks = [];
   state.date = "";
   state.loaded = false;
   state.loadingTodos = false;
+  state.refreshing = false;
   state.addPending = false;
   state.loggingOut = false;
-  state.pendingIds.clear();
+  state.overdueTasks = [];
+  state.overdueExpanded = true;
+  state.historyDays = [];
+  state.historyStats = defaultHistoryStats();
+  state.historyLoaded = false;
+  state.historyLoading = false;
+  state.historyHasMore = false;
+  state.historyBefore = null;
+  state.historyError = "";
+  state.pendingOps = [];
+  state.syncing = false;
+  state.syncError = false;
+  state.cloudError = false;
   state.animateId = null;
   state.authPending = false;
   clearToast();
@@ -414,14 +690,21 @@ function resetSignedInState() {
   els.userEmail.textContent = "";
   els.userEmail.removeAttribute("title");
   document.title = DEFAULT_TITLE;
+  updateCloudStatus();
 }
 
 function handleSessionExpired(epoch) {
   if (epoch !== state.epoch || !state.user) return;
   const email = state.user.email;
+  const hadPending = state.pendingOps.length > 0;
+  postSwMessage({ type: "tide.clearApi" });
   resetSignedInState();
   els.email.value = email;
-  showAuth("login", { message: "登录状态已过期，请重新登录。你的清单还在云端。" });
+  showAuth("login", {
+    message: hadPending
+      ? "登录状态已过期，请重新登录。离线改动仍保存在本机，登录后会继续同步。"
+      : "登录状态已过期，请重新登录。",
+  });
 }
 
 async function handleAuthSubmit(event) {
@@ -512,11 +795,31 @@ async function handleLogout() {
   if (state.loggingOut || !state.user) return;
   const epoch = state.epoch;
   const email = state.user.email;
+  if (state.pendingOps.length > 0) {
+    if (navigator.onLine === false) {
+      showToast(`还有 ${state.pendingOps.length} 项离线改动未同步，联网同步后再退出吧。`, {
+        type: "error",
+        duration: 6000,
+      });
+      return;
+    }
+    await syncPendingOps();
+    if (epoch !== state.epoch) return;
+    if (state.pendingOps.length > 0) {
+      showToast(`还有 ${state.pendingOps.length} 项改动没同步成功，请稍后再退出。`, {
+        type: "error",
+        duration: 6000,
+      });
+      return;
+    }
+  }
   state.loggingOut = true;
   els.logoutButton.disabled = true;
   try {
     await api("/api/auth/logout", { method: "POST" });
     if (epoch !== state.epoch) return;
+    clearLocalData();
+    postSwMessage({ type: "tide.clearApi" });
     resetSignedInState();
     els.email.value = email;
     showAuth("login");
@@ -530,7 +833,67 @@ async function handleLogout() {
 }
 
 /* --------------------------------------------------------------------------
-   Todo rendering
+   Task collection helpers
+   -------------------------------------------------------------------------- */
+
+function findTaskEverywhere(taskId) {
+  const collections = [state.tasks, state.overdueTasks];
+  for (const day of state.historyDays) collections.push(day.tasks || []);
+  for (const list of collections) {
+    const task = list.find((item) => item?.id === taskId);
+    if (task) return task;
+  }
+  return null;
+}
+
+function updateTaskEverywhere(taskId, patch) {
+  const collections = [state.tasks, state.overdueTasks];
+  for (const day of state.historyDays) collections.push(day.tasks || []);
+  for (const list of collections) {
+    for (const task of list) {
+      if (task?.id === taskId) Object.assign(task, patch);
+    }
+  }
+  recalcHistoryDerived();
+}
+
+function removeTaskEverywhere(taskId) {
+  const collections = [state.tasks, state.overdueTasks];
+  for (const day of state.historyDays) collections.push(day.tasks || []);
+  let removed = null;
+  for (const list of collections) {
+    const index = list.findIndex((item) => item?.id === taskId);
+    if (index >= 0) {
+      removed = removed || list[index];
+      list.splice(index, 1);
+    }
+  }
+  recalcHistoryDerived();
+  return removed;
+}
+
+function insertTaskLocal(task) {
+  const targetDay = task.dayKey || shanghaiDayKey();
+  const isToday = targetDay === (state.date || shanghaiDayKey());
+
+  if (isToday) {
+    if (!state.tasks.some((item) => item.id === task.id)) state.tasks.push(task);
+  } else if (!task.completed) {
+    if (!state.overdueTasks.some((item) => item.id === task.id)) state.overdueTasks.push(task);
+  }
+
+  let day = state.historyDays.find((item) => item.date === targetDay);
+  if (!day) {
+    day = { date: targetDay, tasks: [], stats: {} };
+    state.historyDays.push(day);
+  }
+  if (!Array.isArray(day.tasks)) day.tasks = [];
+  if (!day.tasks.some((item) => item.id === task.id)) day.tasks.push(task);
+  recalcHistoryDerived();
+}
+
+/* --------------------------------------------------------------------------
+   Rendering
    -------------------------------------------------------------------------- */
 
 function renderSummary() {
@@ -567,11 +930,9 @@ function renderSummary() {
       : DEFAULT_TITLE;
 }
 
-function buildTaskItem(task) {
+function buildTaskItem(task, { showOverdueBadge = false } = {}) {
   const item = els.taskTemplate.content.firstElementChild.cloneNode(true);
   item.dataset.id = task.id;
-  const pending = state.pendingIds.has(task.id);
-  item.classList.toggle("is-pending", pending);
   if (task.id === state.animateId) item.classList.add("is-new");
 
   const checkbox = item.querySelector(".task-checkbox");
@@ -582,19 +943,25 @@ function buildTaskItem(task) {
       ? `把“${task.text}”恢复为未完成`
       : `把“${task.text}”标记为已完成`,
   );
-  if (pending) checkbox.setAttribute("aria-disabled", "true");
 
-  item.querySelector(".task-text").textContent = task.text;
+  const textNode = item.querySelector(".task-text");
+  textNode.textContent = task.text;
+
+  if (showOverdueBadge && Number(task.overdueDays) > 0) {
+    const badge = document.createElement("span");
+    badge.className = "overdue-badge";
+    badge.textContent = `已拖 ${task.overdueDays} 天`;
+    textNode.insertAdjacentElement("afterend", badge);
+  }
 
   const deleteButton = item.querySelector(".task-delete");
   deleteButton.setAttribute("aria-label", `删除待办：${task.text}`);
-  deleteButton.disabled = pending;
   return item;
 }
 
-function fillTaskList(list, tasks) {
+function fillTaskList(list, tasks, options = {}) {
   const fragment = document.createDocumentFragment();
-  for (const task of tasks) fragment.appendChild(buildTaskItem(task));
+  for (const task of tasks) fragment.appendChild(buildTaskItem(task, options));
   list.replaceChildren(fragment);
 }
 
@@ -604,7 +971,6 @@ function renderTasks() {
     return;
   }
 
-  // Re-rendering the list should not steal keyboard focus from a task toggle.
   const focused = document.activeElement;
   const refocusId =
     focused && focused.classList?.contains("task-checkbox")
@@ -613,10 +979,19 @@ function renderTasks() {
 
   const active = state.tasks.filter((task) => !task.completed);
   const done = state.tasks.filter((task) => task.completed);
+  const overdue = state.overdueTasks.filter((task) => !task.completed);
+  const hasAny = active.length + done.length + overdue.length > 0;
 
   els.tasksReady.hidden = false;
   els.emptyState.hidden = state.tasks.length !== 0;
-  els.taskGroups.hidden = state.tasks.length === 0;
+  els.taskGroups.hidden = !hasAny;
+
+  els.overdueGroup.hidden = overdue.length === 0;
+  els.overdueCount.textContent = String(overdue.length);
+  els.overdueToggle.setAttribute("aria-expanded", String(state.overdueExpanded));
+  els.overdueList.hidden = !state.overdueExpanded;
+  fillTaskList(els.overdueList, overdue, { showOverdueBadge: true });
+
   els.activeGroup.hidden = active.length === 0;
   els.doneGroup.hidden = done.length === 0;
   els.activeCount.textContent = String(active.length);
@@ -633,9 +1008,93 @@ function renderTasks() {
   }
 }
 
+function computeHistoryStats(days) {
+  const totalTasks = days.reduce((sum, day) => sum + (day.stats?.total || 0), 0);
+  const completedTasks = days.reduce((sum, day) => sum + (day.stats?.completed || 0), 0);
+  return {
+    recordedDays: days.length,
+    totalTasks,
+    completedTasks,
+    avgCompletionRate: days.length
+      ? Math.round(
+          days.reduce((sum, day) => sum + (day.stats?.rate || 0), 0) / days.length,
+        )
+      : 0,
+    overallRate: totalTasks ? Math.round((completedTasks / totalTasks) * 100) : 0,
+  };
+}
+
+function recalcHistoryDerived() {
+  for (const day of state.historyDays) {
+    const tasks = Array.isArray(day.tasks) ? day.tasks : [];
+    const total = tasks.length;
+    const completed = tasks.filter((task) => task.completed).length;
+    day.stats = {
+      total,
+      completed,
+      remaining: total - completed,
+      rate: total ? Math.round((completed / total) * 100) : 0,
+    };
+  }
+  state.historyDays = state.historyDays
+    .filter((day) => (day.tasks || []).length > 0)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  state.historyStats = computeHistoryStats(state.historyDays);
+  if (state.historyDays.length > 0) {
+    state.historyBefore = state.historyDays.at(-1).date;
+  }
+}
+
+function renderHistory() {
+  const stats = state.historyStats || defaultHistoryStats();
+  els.historyAvgRate.textContent = `${stats.avgCompletionRate || 0}%`;
+  els.historyOverallRate.textContent = `${stats.overallRate || 0}%`;
+  els.historyRecordedDays.textContent = String(stats.recordedDays || 0);
+  els.historyTotalTasks.textContent = String(stats.totalTasks || 0);
+
+  els.historyLoading.hidden = !state.historyLoading;
+  els.historyError.hidden = !state.historyError;
+  els.historyErrorText.textContent = state.historyError || "";
+  els.historyRegion.setAttribute("aria-busy", String(state.historyLoading));
+  els.historyReady.hidden = state.historyLoading || Boolean(state.historyError) || !state.historyLoaded;
+  if (els.historyReady.hidden) return;
+
+  els.historyEmpty.hidden = state.historyDays.length !== 0;
+  const fragment = document.createDocumentFragment();
+
+  for (const day of state.historyDays) {
+    const section = document.createElement("section");
+    section.className = "history-day";
+    section.dataset.date = day.date;
+
+    const head = document.createElement("header");
+    head.className = "history-day-head";
+    const title = document.createElement("h3");
+    title.textContent = formatHistoryDate(day.date);
+    const rate = document.createElement("span");
+    const dayStats = day.stats || { total: 0, completed: 0, rate: 0 };
+    rate.textContent = `${dayStats.rate || 0}% · ${dayStats.completed || 0}/${dayStats.total || 0}`;
+    head.append(title, rate);
+
+    const list = document.createElement("ul");
+    list.className = "task-list history-task-list";
+    for (const task of day.tasks || []) {
+      list.appendChild(buildTaskItem(task, { showOverdueBadge: true }));
+    }
+
+    section.append(head, list);
+    fragment.appendChild(section);
+  }
+
+  els.historyDays.replaceChildren(fragment);
+  els.historyLoadMore.hidden = !state.historyHasMore;
+  els.historyLoadMore.disabled = state.historyLoading;
+}
+
 function renderAll() {
   renderSummary();
   renderTasks();
+  if (state.view === "history") renderHistory();
 }
 
 function showTaskPanel(mode, message = "") {
@@ -657,74 +1116,258 @@ function showTaskPanel(mode, message = "") {
   }
 }
 
-async function enterApp(user) {
-  state.epoch += 1;
-  state.loadSeq += 1;
-  window.clearTimeout(state.visibilityTimer);
-  state.visibilityTimer = null;
-  state.user = user;
-  state.tasks = [];
-  state.date = "";
-  state.loaded = false;
-  state.loadingTodos = false;
-  state.addPending = false;
-  state.loggingOut = false;
-  state.pendingIds.clear();
-  state.animateId = null;
+function switchView(name) {
+  if (name !== "today" && name !== "history") return;
+  state.view = name;
+  const isHistory = name === "history";
 
-  els.userEmail.textContent = user.email;
-  els.userEmail.title = user.email;
-  els.userAvatar.textContent = (user.email.trim()[0] || "·").toUpperCase();
-  els.logoutButton.disabled = false;
-  els.taskInput.value = "";
-  els.taskInput.readOnly = false;
-  els.addButton.disabled = false;
-  els.addButton.classList.remove("is-loading");
-  els.addButton.setAttribute("aria-busy", "false");
-  els.addForm.setAttribute("aria-busy", "false");
-  clearTaskError();
-  clearToast();
-  updateDateLabels();
-  showView("todo");
-  showTaskPanel("loading");
-  renderSummary();
-  setCloud("syncing");
-  await loadTodos({ showLoading: true });
+  els.todayTab.setAttribute("aria-selected", String(!isHistory));
+  els.historyTab.setAttribute("aria-selected", String(isHistory));
+  els.todayPanel.hidden = isHistory;
+  els.historyPanel.hidden = !isHistory;
+
+  if (isHistory) {
+    els.historyHeading.setAttribute("tabindex", "-1");
+    els.historyHeading.focus({ preventScroll: true });
+    if (!state.historyLoaded && !state.historyLoading) void loadHistory({ reset: true });
+    else renderHistory();
+  } else {
+    els.todayHeading.setAttribute("tabindex", "-1");
+    els.todayHeading.focus({ preventScroll: true });
+  }
 }
 
-async function loadTodos({ showLoading = !state.loaded } = {}) {
-  if (!state.user || state.loadingTodos) return;
+/* --------------------------------------------------------------------------
+   Snapshot loading and history pagination
+   -------------------------------------------------------------------------- */
+
+async function refreshSnapshots({ showLoading = false, silent = false } = {}) {
+  if (!state.user || state.loadingTodos || state.refreshing) return;
   const epoch = state.epoch;
   const sequence = ++state.loadSeq;
+  const mutationAtStart = state.mutationSeq;
   state.loadingTodos = true;
+  state.refreshing = true;
   if (showLoading) showTaskPanel("loading");
-  setCloud("syncing");
+  updateCloudStatus();
 
   try {
-    const data = await api("/api/todos");
+    const [today, overdue, history] = await Promise.all([
+      api("/api/todos"),
+      api("/api/todos/overdue"),
+      api("/api/todos/history?days=30"),
+    ]);
     if (epoch !== state.epoch || sequence !== state.loadSeq) return;
-    state.date = data.date;
-    state.tasks = Array.isArray(data.tasks) ? data.tasks : [];
+    // A local mutation happened while the snapshot was in flight. Its queued
+    // operation owns the optimistic state; replay will refresh again later.
+    if (state.mutationSeq !== mutationAtStart || state.pendingOps.length > 0) return;
+
+    state.date = today.date || shanghaiDayKey();
+    state.tasks = Array.isArray(today.tasks) ? today.tasks : [];
+    state.overdueTasks = Array.isArray(overdue.tasks) ? overdue.tasks : [];
+    state.historyDays = Array.isArray(history.days) ? history.days : [];
+    state.historyStats = history.stats || computeHistoryStats(state.historyDays);
+    state.historyHasMore = state.historyDays.length === HISTORY_PAGE_SIZE;
+    state.historyBefore = state.historyDays.at(-1)?.date || null;
+    state.historyLoaded = true;
+    state.historyError = "";
     state.loaded = true;
-    state.pendingIds.clear();
+    state.cloudError = false;
+
+    persistLocal();
     showTaskPanel("ready");
     renderAll();
-    setCloud("synced");
   } catch (error) {
     if (epoch !== state.epoch || sequence !== state.loadSeq) return;
     if (error.status === 401) {
       handleSessionExpired(epoch);
       return;
     }
-    setCloud("error");
+    state.cloudError = true;
     if (!state.loaded || showLoading) {
       showTaskPanel("error", error.message);
-    } else {
+    } else if (!silent) {
       showToast(error.message || "暂时没能同步云端，稍后再试试。", { type: "error" });
     }
   } finally {
     if (epoch === state.epoch && sequence === state.loadSeq) {
       state.loadingTodos = false;
+      state.refreshing = false;
+      updateCloudStatus();
+    }
+  }
+}
+
+async function loadTodos({ showLoading = !state.loaded } = {}) {
+  await refreshSnapshots({ showLoading });
+}
+
+async function loadHistory({ reset = false } = {}) {
+  if (!state.user || state.historyLoading) return;
+  if (!reset && !state.historyHasMore) return;
+
+  const epoch = state.epoch;
+  const before = reset ? null : state.historyBefore;
+  state.historyLoading = true;
+  state.historyError = "";
+  renderHistory();
+
+  try {
+    const query = reset
+      ? "/api/todos/history?days=30"
+      : `/api/todos/history?days=30&before=${encodeURIComponent(before || "")}`;
+    const data = await api(query);
+    if (epoch !== state.epoch) return;
+
+    if (reset) {
+      state.historyDays = Array.isArray(data.days) ? data.days : [];
+      state.historyStats = data.stats || computeHistoryStats(state.historyDays);
+    } else {
+      const known = new Set(state.historyDays.map((day) => day.date));
+      for (const day of data.days || []) {
+        if (!known.has(day.date)) {
+          state.historyDays.push(day);
+          known.add(day.date);
+        }
+      }
+      state.historyDays.sort((a, b) => b.date.localeCompare(a.date));
+      state.historyStats = computeHistoryStats(state.historyDays);
+    }
+    state.historyHasMore = (data.days || []).length === HISTORY_PAGE_SIZE;
+    state.historyBefore = state.historyDays.at(-1)?.date || null;
+    state.historyLoaded = true;
+    state.cloudError = false;
+    persistLocal();
+  } catch (error) {
+    if (epoch !== state.epoch) return;
+    if (error.status === 401) {
+      handleSessionExpired(epoch);
+      return;
+    }
+    state.historyError = error.message || "历史记录暂时没能回来。";
+    state.cloudError = true;
+  } finally {
+    if (epoch === state.epoch) {
+      state.historyLoading = false;
+      renderHistory();
+      updateCloudStatus();
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Offline queue and replay
+   -------------------------------------------------------------------------- */
+
+function scheduleSync(delay = 0) {
+  window.clearTimeout(state.retryTimer);
+  state.retryTimer = window.setTimeout(() => {
+    state.retryTimer = null;
+    void syncPendingOps();
+  }, delay);
+}
+
+function queueOp(type, payload = {}, taskId = null) {
+  if (!state.user) return;
+  state.mutationSeq += 1;
+  state.pendingOps.push({
+    id: createUuid(),
+    type,
+    payload,
+    taskId,
+    attempts: 0,
+    nextAt: 0,
+    createdAt: Date.now(),
+  });
+  state.syncError = false;
+  persistLocal();
+  updateCloudStatus();
+  void syncPendingOps();
+}
+
+async function replayOp(op) {
+  if (op.type === "create") {
+    return api("/api/todos", { method: "POST", body: op.payload });
+  }
+  if (op.type === "patch") {
+    return api(`/api/todos/${encodeURIComponent(op.taskId)}`, {
+      method: "PATCH",
+      body: op.payload,
+    });
+  }
+  if (op.type === "delete") {
+    return api(`/api/todos/${encodeURIComponent(op.taskId)}`, { method: "DELETE" });
+  }
+  if (op.type === "restore") {
+    return api(`/api/todos/${encodeURIComponent(op.taskId)}/restore`, { method: "POST" });
+  }
+  throw new ApiError(422, "UNKNOWN_OP", "未知的离线操作。");
+}
+
+async function syncPendingOps() {
+  if (!state.user || state.syncing || state.loggingOut) return;
+  if (navigator.onLine === false) {
+    updateCloudStatus();
+    return;
+  }
+  if (state.pendingOps.length === 0) {
+    updateCloudStatus();
+    return;
+  }
+
+  const epoch = state.epoch;
+  state.syncing = true;
+  updateCloudStatus();
+
+  try {
+    while (state.pendingOps.length > 0 && epoch === state.epoch) {
+      const op = state.pendingOps[0];
+      if (Number(op.nextAt || 0) > Date.now()) break;
+
+      try {
+        await replayOp(op);
+        state.pendingOps.shift();
+        state.syncError = false;
+        persistLocal();
+      } catch (error) {
+        if (epoch !== state.epoch) return;
+        if (error.status === 401) {
+          handleSessionExpired(epoch);
+          return;
+        }
+        if (
+          error.status === 410 &&
+          ["patch", "delete", "restore"].includes(op.type)
+        ) {
+          state.pendingOps.shift();
+          state.syncError = false;
+          persistLocal();
+          continue;
+        }
+        if (error.status >= 400 && error.status < 500 && error.status !== 429) {
+          // Validation and conflict answers cannot become valid by retrying.
+          state.pendingOps.shift();
+          state.syncError = true;
+          persistLocal();
+          continue;
+        }
+
+        op.attempts = Number(op.attempts || 0) + 1;
+        op.nextAt = Date.now() + Math.min(30000, 500 * 2 ** op.attempts);
+        if (op.attempts >= MAX_REPLAYS) state.syncError = true;
+        persistLocal();
+        break;
+      }
+    }
+
+    if (epoch === state.epoch && state.pendingOps.length === 0 && !state.syncError) {
+      await refreshSnapshots({ showLoading: false, silent: true });
+    }
+  } finally {
+    if (epoch === state.epoch) {
+      state.syncing = false;
+      if (state.pendingOps.length > 0) scheduleSync(8000);
+      updateCloudStatus();
     }
   }
 }
@@ -767,7 +1410,7 @@ function setAddBusy(busy) {
   els.addForm.setAttribute("aria-busy", String(busy));
 }
 
-async function handleAddSubmit(event) {
+function handleAddSubmit(event) {
   event.preventDefault();
   if (!state.user || state.addPending) return;
   clearTaskError();
@@ -784,172 +1427,62 @@ async function handleAddSubmit(event) {
     return;
   }
 
-  const epoch = state.epoch;
   state.addPending = true;
-  setAddBusy(true);
-  setCloud("syncing");
-  try {
-    const data = await api("/api/todos", { method: "POST", body: { text } });
-    if (epoch !== state.epoch) return;
-    const task = data.task;
-    state.tasks.push(task);
-    state.animateId = task.id;
-    els.taskInput.value = "";
-    clearTaskError();
-    renderAll();
-    setCloud("synced");
-    announce(`已加入：${task.text}。还剩 ${summarize().remaining} 件小事。`);
-    els.taskInput.focus({ preventScroll: true });
-  } catch (error) {
-    if (epoch !== state.epoch) return;
-    if (error.status === 401) {
-      handleSessionExpired(epoch);
-      return;
-    }
-    if (
-      error.code === "TASK_REQUIRED" ||
-      error.code === "TASK_TOO_LONG" ||
-      error.code === "VALIDATION_ERROR"
-    ) {
-      showTaskError(error.message);
-      setCloud("synced");
-      els.taskInput.focus();
-    } else {
-      setCloud(error.status === 0 || error.status >= 500 ? "error" : "synced");
-      showToast(error.message || "没能放进清单，请再试一次。", { type: "error" });
-    }
-  } finally {
-    if (epoch === state.epoch) {
-      state.addPending = false;
-      setAddBusy(false);
-    }
-  }
+  const now = Date.now();
+  const dayKey = shanghaiDayKey();
+  const task = {
+    id: createUuid(),
+    text,
+    completed: false,
+    createdAt: now,
+    updatedAt: now,
+    dayKey,
+    overdueDays: 0,
+  };
+
+  state.tasks.push(task);
+  state.animateId = task.id;
+  els.taskInput.value = "";
+  clearTaskError();
+  renderAll();
+  queueOp("create", { text, id: task.id, dayKey }, task.id);
+  announce(`已加入：${task.text}。还剩 ${summarize().remaining} 件小事。`);
+  els.taskInput.focus({ preventScroll: true });
+  state.addPending = false;
 }
 
-async function handleToggle(taskId, completed) {
+function handleToggle(taskId, completed) {
   if (!state.user) return;
-  const task = state.tasks.find((item) => item.id === taskId);
-  if (!task) return;
-  if (state.pendingIds.has(taskId)) {
-    renderTasks();
-    return;
-  }
-  if (task.completed === completed) return;
+  const task = findTaskEverywhere(taskId);
+  if (!task || Boolean(task.completed) === Boolean(completed)) return;
 
-  const epoch = state.epoch;
-  const previous = task.completed;
-  state.pendingIds.add(taskId);
-  task.completed = completed;
-  task.updatedAt = Date.now();
-  setCloud("syncing");
+  updateTaskEverywhere(taskId, { completed: Boolean(completed), updatedAt: Date.now() });
   renderAll();
-
-  try {
-    const data = await api(`/api/todos/${encodeURIComponent(taskId)}`, {
-      method: "PATCH",
-      body: { completed },
-    });
-    if (epoch !== state.epoch) return;
-    const current = state.tasks.find((item) => item.id === taskId);
-    if (current) {
-      current.completed = Boolean(data.task.completed);
-      current.updatedAt = data.task.updatedAt;
-    }
-    setCloud("synced");
-    if (current) {
-      announce(
-        current.completed
-          ? `已完成：${current.text}。还剩 ${summarize().remaining} 件小事。`
-          : `已恢复：${current.text}。还剩 ${summarize().remaining} 件小事。`,
-      );
-    }
-  } catch (error) {
-    if (epoch !== state.epoch) return;
-    if (error.status === 401) {
-      handleSessionExpired(epoch);
-      return;
-    }
-    const current = state.tasks.find((item) => item.id === taskId);
-    if (current) current.completed = previous;
-    setCloud(error.status === 0 || error.status >= 500 ? "error" : "synced");
-    showToast(error.message || "没能保存这次勾选，请再试一次。", { type: "error" });
-  } finally {
-    if (epoch === state.epoch) {
-      state.pendingIds.delete(taskId);
-      renderAll();
-    }
-  }
+  queueOp("patch", { completed: Boolean(completed) }, taskId);
+  announce(
+    completed
+      ? `已完成：${task.text}。还剩 ${summarize().remaining} 件小事。`
+      : `已恢复：${task.text}。还剩 ${summarize().remaining} 件小事。`,
+  );
 }
 
-async function handleDelete(taskId) {
-  if (!state.user || state.pendingIds.has(taskId)) return;
-  const index = state.tasks.findIndex((task) => task.id === taskId);
-  if (index < 0) return;
-  const epoch = state.epoch;
-  const [removed] = state.tasks.splice(index, 1);
-  state.pendingIds.add(taskId);
+function handleDelete(taskId) {
+  if (!state.user) return;
+  const removed = removeTaskEverywhere(taskId);
+  if (!removed) return;
+  renderAll();
+  queueOp("delete", {}, taskId);
+  showUndoToast(removed);
+  announce(`已删除：${removed.text}。还剩 ${summarize().remaining} 件小事。`);
+}
+
+function undoDelete(task) {
+  if (!state.user) return;
+  insertTaskLocal({ ...task, deletedAt: null });
+  renderAll();
+  queueOp("restore", {}, task.id);
   clearToast();
-  setCloud("syncing");
-  renderAll();
-
-  try {
-    await api(`/api/todos/${encodeURIComponent(taskId)}`, { method: "DELETE" });
-    if (epoch !== state.epoch) return;
-    state.pendingIds.delete(taskId);
-    setCloud("synced");
-    showUndoToast(removed);
-    announce(`已删除：${removed.text}。还剩 ${summarize().remaining} 件小事。`);
-  } catch (error) {
-    if (epoch !== state.epoch) return;
-    state.pendingIds.delete(taskId);
-    if (error.status === 401) {
-      handleSessionExpired(epoch);
-      return;
-    }
-    if (!state.tasks.some((task) => task.id === taskId)) {
-      state.tasks.splice(Math.min(index, state.tasks.length), 0, removed);
-    }
-    renderAll();
-    setCloud(error.status === 0 || error.status >= 500 ? "error" : "synced");
-    showToast(error.message || "这次删除没有成功，请再试一次。", { type: "error" });
-  }
-}
-
-async function undoDelete(taskId) {
-  if (!state.user || state.pendingIds.has(taskId)) return;
-  const epoch = state.epoch;
-  state.pendingIds.add(taskId);
-  setCloud("syncing");
-
-  let restored = null;
-  try {
-    const data = await api(`/api/todos/${encodeURIComponent(taskId)}/restore`, {
-      method: "POST",
-    });
-    if (epoch !== state.epoch) return;
-    restored = data.task;
-    if (!state.tasks.some((task) => task.id === taskId)) state.tasks.push(restored);
-    state.tasks.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
-  } catch (error) {
-    if (epoch !== state.epoch) return;
-    setCloud(error.status === 0 || error.status >= 500 ? "error" : "synced");
-    if (error.status === 401) {
-      handleSessionExpired(epoch);
-      return;
-    }
-    showToast(error.message || "没能撤销，这条待办可能暂时回不来了。", { type: "error" });
-  } finally {
-    if (epoch === state.epoch) {
-      state.pendingIds.delete(taskId);
-      if (restored) {
-        state.animateId = restored.id;
-        renderAll();
-        setCloud("synced");
-        announce(`已恢复：${restored.text}。还剩 ${summarize().remaining} 件小事。`);
-        clearToast();
-      }
-    }
-  }
+  announce(`已恢复：${task.text}。还剩 ${summarize().remaining} 件小事。`);
 }
 
 /* --------------------------------------------------------------------------
@@ -958,34 +1491,153 @@ async function undoDelete(taskId) {
 
 async function refreshIfNeeded() {
   updateDateLabels();
+  if (state.user && state.loaded && state.date && state.date < shanghaiDayKey()) {
+    rolloverLocalDay();
+    renderAll();
+  }
   if (
     !state.user ||
     document.hidden ||
     state.loggingOut ||
     state.addPending ||
-    state.pendingIds.size > 0 ||
+    state.syncing ||
+    state.pendingOps.length > 0 ||
     state.loadingTodos
   ) {
     return;
   }
   const dayChanged = state.loaded && state.date !== shanghaiDayKey();
-  await loadTodos({ showLoading: !state.loaded || dayChanged });
+  await refreshSnapshots({ showLoading: !state.loaded || dayChanged });
 }
 
 function handleVisibilityChange() {
   window.clearTimeout(state.visibilityTimer);
   state.visibilityTimer = null;
   if (document.hidden) return;
-  // A tiny pause avoids firing a refresh that would immediately be cancelled
-  // by a quick tab switch or page reload.
   state.visibilityTimer = window.setTimeout(() => {
     state.visibilityTimer = null;
-    if (!document.hidden) refreshIfNeeded();
+    if (!document.hidden) {
+      void syncPendingOps();
+      void refreshIfNeeded();
+    }
   }, 140);
 }
 
 /* --------------------------------------------------------------------------
-   Event wiring + boot
+   Enter app and boot
+   -------------------------------------------------------------------------- */
+
+async function enterApp(user, { offline = false } = {}) {
+  state.epoch += 1;
+  state.loadSeq += 1;
+  window.clearTimeout(state.visibilityTimer);
+  window.clearTimeout(state.retryTimer);
+  state.visibilityTimer = null;
+  state.retryTimer = null;
+  state.user = user;
+  state.view = "today";
+  state.tasks = [];
+  state.date = "";
+  state.loaded = false;
+  state.loadingTodos = false;
+  state.refreshing = false;
+  state.addPending = false;
+  state.loggingOut = false;
+  state.overdueTasks = [];
+  state.overdueExpanded = true;
+  state.historyDays = [];
+  state.historyStats = defaultHistoryStats();
+  state.historyLoaded = false;
+  state.historyLoading = false;
+  state.historyHasMore = false;
+  state.historyBefore = null;
+  state.historyError = "";
+  state.pendingOps = [];
+  state.syncing = false;
+  state.syncError = false;
+  state.cloudError = false;
+  state.animateId = null;
+  clearToast();
+
+  hydrateLocal();
+
+  els.userEmail.textContent = user.email;
+  els.userEmail.title = user.email;
+  els.userAvatar.textContent = (user.email.trim()[0] || "·").toUpperCase();
+  els.logoutButton.disabled = false;
+  els.taskInput.value = "";
+  els.taskInput.readOnly = false;
+  els.addButton.disabled = false;
+  els.addButton.classList.remove("is-loading");
+  els.addButton.setAttribute("aria-busy", "false");
+  els.addForm.setAttribute("aria-busy", "false");
+  clearTaskError();
+  updateDateLabels();
+  switchView("today");
+  showView("todo");
+  renderSummary();
+  renderTasks();
+  renderHistory();
+  updateCloudStatus();
+  postSwMessage({ type: "tide.scope", scope: user.id || "anon" });
+
+  if (offline) {
+    if (state.loaded) showTaskPanel("ready");
+    else showTaskPanel("error", "离线时还没有可用缓存，请联网后再试。");
+    return;
+  }
+
+  if (state.pendingOps.length > 0) {
+    showTaskPanel(state.loaded ? "ready" : "loading");
+    await syncPendingOps();
+    if (state.pendingOps.length > 0) {
+      if (state.loaded) showTaskPanel("ready");
+      else showTaskPanel("error", "离线改动还没同步成功，请检查网络后再试。");
+      return;
+    }
+  }
+  await refreshSnapshots({ showLoading: !state.loaded });
+}
+
+async function boot({ retry = false } = {}) {
+  showView("loading");
+  els.loadingView.classList.remove("has-error");
+  els.loadingView.setAttribute("aria-busy", "true");
+  els.loadingStatus.textContent = retry ? "正在重新连接云端…" : "正在打捞今天的清单…";
+  els.bootRetry.hidden = true;
+  updateDateLabels();
+
+  try {
+    const data = await api("/api/auth/session");
+    if (data?.user) {
+      await enterApp(data.user);
+    } else {
+      state.user = null;
+      state.loaded = false;
+      showAuth("login");
+    }
+  } catch (error) {
+    const lastUser =
+      error.status === 0 || error.status === 503 || error.code === "OFFLINE"
+        ? readLastUser()
+        : null;
+    if (lastUser?.id && lastUser?.email) {
+      await enterApp(lastUser, { offline: true });
+      return;
+    }
+    showView("loading");
+    els.loadingView.classList.add("has-error");
+    els.loadingView.setAttribute("aria-busy", "false");
+    els.loadingStatus.textContent =
+      error.status === 0
+        ? "网络好像起了点雾，没能连上云端。"
+        : "云端暂时没有回应，请稍后再试。";
+    els.bootRetry.hidden = false;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Event wiring
    -------------------------------------------------------------------------- */
 
 function bindEvents() {
@@ -1021,6 +1673,13 @@ function bindEvents() {
   els.authForm.addEventListener("submit", handleAuthSubmit);
   els.logoutButton.addEventListener("click", handleLogout);
 
+  els.todayTab.addEventListener("click", () => switchView("today"));
+  els.historyTab.addEventListener("click", () => switchView("history"));
+  els.overdueToggle.addEventListener("click", () => {
+    state.overdueExpanded = !state.overdueExpanded;
+    renderTasks();
+  });
+
   els.taskInput.addEventListener("input", clearTaskError);
   els.addForm.addEventListener("submit", handleAddSubmit);
 
@@ -1052,6 +1711,8 @@ function bindEvents() {
   });
 
   els.retryButton.addEventListener("click", () => loadTodos({ showLoading: true }));
+  els.historyRetry.addEventListener("click", () => loadHistory({ reset: true }));
+  els.historyLoadMore.addEventListener("click", () => loadHistory({ reset: false }));
   els.bootRetry.addEventListener("click", () => boot({ retry: true }));
 
   els.toastAction.addEventListener("click", () => {
@@ -1061,11 +1722,19 @@ function bindEvents() {
     action();
   });
 
+  window.addEventListener("online", () => {
+    updateCloudStatus();
+    void syncPendingOps();
+    void refreshIfNeeded();
+  });
+  window.addEventListener("offline", () => updateCloudStatus());
+
   document.addEventListener("visibilitychange", handleVisibilityChange);
   window.setInterval(() => {
-    if (!document.hidden && state.user && state.loaded) {
+    if (!document.hidden && state.user) {
       updateDateLabels();
-      if (state.date !== shanghaiDayKey()) refreshIfNeeded();
+      if (state.date !== shanghaiDayKey()) void refreshIfNeeded();
+      if (state.pendingOps.length > 0) void syncPendingOps();
     }
   }, 15000);
 
@@ -1077,35 +1746,7 @@ function bindEvents() {
   });
 }
 
-async function boot({ retry = false } = {}) {
-  showView("loading");
-  els.loadingView.classList.remove("has-error");
-  els.loadingView.setAttribute("aria-busy", "true");
-  els.loadingStatus.textContent = retry ? "正在重新连接云端…" : "正在打捞今天的清单…";
-  els.bootRetry.hidden = true;
-  updateDateLabels();
-
-  try {
-    const data = await api("/api/auth/session");
-    if (data?.user) {
-      await enterApp(data.user);
-    } else {
-      state.user = null;
-      state.loaded = false;
-      showAuth("login");
-    }
-  } catch (error) {
-    showView("loading");
-    els.loadingView.classList.add("has-error");
-    els.loadingView.setAttribute("aria-busy", "false");
-    els.loadingStatus.textContent =
-      error.status === 0
-        ? "网络好像起了点雾，没能连上云端。"
-        : "云端暂时没有回应，请稍后再试。";
-    els.bootRetry.hidden = false;
-  }
-}
-
 updateDateLabels();
 bindEvents();
-boot();
+registerServiceWorker();
+void boot();
