@@ -1,43 +1,35 @@
-# 潮汐清单 Tide Notes v1.1.0
+# 潮汐清单 Tide Notes v1.1.1（Android 修复版）
 
-一个只专注「今天」的待办清单，现在也能回看过去、接住拖延，并在断网时继续工作。
+本次仅更新 Android APK，修复 v1.1.0 在手机上打开后直接显示 HTML 源码、排版失效的问题。
 
-## 本次新增
+## 修复内容
 
-- **多日历史视图**：在「历史」标签页按日期倒序查看往日清单，每天显示完成率与任务明细，支持加载更早记录。
-- **顺延标注**：昨天及更早未完成的待办会出现在今天的「顺延事项」分组，并标注「已拖 N 天」，可以直接勾选完成或删除。
-- **完成率统计**：历史页汇总按日平均完成率、总完成率、记录天数与累计任务数。
-- **离线使用与自动同步**：
-  - Android APK 内置网页资源，首次打开即使没有网络也能显示界面；
-  - Windows 桌面版与 PWA 通过 Service Worker 缓存应用外壳，首次联网后即可离线打开；
-  - 三端共用本地同步队列：离线改动立即生效，联网后自动重放；离线新增使用 UUID + 北京时间日期，避免重复或错日。
+- 根因：离线设备上的 WebView 会优先从 APK 内置的 `assets/public/` 返回页面。旧实现把 `text/html; charset=utf-8` 整串当作 `WebResourceResponse` 的 MIME 类型，并漏传编码参数，WebView 因而没有按 HTML 渲染，而是把源码显示成纯文本。
+- 修复：MIME 类型改为规范值（`text/html`、`application/javascript`、`text/css`、`application/json` 等），文本编码单独传入 `utf-8`；只拦截 `GET` 静态资源请求，接口仍走网络。
+- 版本：`versionCode 4` / `versionName 1.1.1`，沿用原签名证书，可直接覆盖安装旧版，不影响账号与云端数据。
 
-## 下载安装
+## 下载
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Android 7.0+（API 24） | `tide-notes-1.1.0.apk` | 下载后打开，允许「未知来源」安装；可直接覆盖旧版 |
-| Windows 10/11 64 位 | `Tide Notes Setup 1.1.0.exe` | NSIS 安装器 |
-| Windows 10/11 64 位（免安装） | `Tide Notes 1.1.0 portable.exe` | 双击运行 |
+| Android 7.0+（API 24） | `tide-notes-1.1.1.apk` | 下载后打开，允许「未知来源」安装；可直接覆盖旧版 |
 
-校验和：`android-SHA256SUMS.txt`、`windows-SHA256SUMS.txt`。
+Android 校验和：`android-SHA256SUMS.txt`。
 
-网页版：<https://tide-notes-today.netlify.app>
+Windows 桌面版（`Tide Notes Setup 1.1.0.exe` / `Tide Notes 1.1.0 portable.exe`）与网页端功能不受此问题影响，继续使用 [v1.1.0](https://github.com/elysia1111beloved-ship-it/tide-notes/releases/tag/v1.1.0)：
+
+- 网页版：<https://tide-notes-today.netlify.app>
+- Windows 校验和：v1.1.0 中的 `windows-SHA256SUMS.txt`
+
+## v1.1.0 功能回顾
+
+- 多日历史视图：按日期倒序查看往日清单与每日完成率，支持加载更早记录。
+- 顺延标注：昨天及更早未完成的事项进入今天的「顺延事项」并显示「已拖 N 天」。
+- 完成率统计：按日平均完成率、总完成率、记录天数、累计任务数。
+- 离线与自动同步：内置页面外壳离线可开，离线操作进入本地队列，联网自动重放。
 
 ## 签名说明
 
-安装包仍使用**自签名证书**：可保证文件未被篡改，但不是 CA 信任的正式证书。
-
-- Android 安装时会提示来源未知，需要手动允许；
-- Windows 可能出现「未知发布者」或 SmartScreen 提示，选择「更多信息 → 仍要运行」即可。
-
-## 已知限制
-
-- 账号登录与云端同步需要网络；离线时只能使用本机缓存的数据与待同步队列。
-- Windows 桌面版离线能力依赖首次联网注册 Service Worker；完全离线首次启动无法登录。
-- 自签名 APK / exe 在部分系统/厂商固件上可能需要额外确认。
-- 当前不提供找回密码、团队共享清单与原生推送。
+APK 使用自签名证书：可保证文件未被篡改，但不是 CA 信任的正式证书。安装时可能提示「未知来源」，确认来源后允许安装即可。
 
 完整源码与文档：<https://github.com/elysia1111beloved-ship-it/tide-notes>
-
-*** End Patch

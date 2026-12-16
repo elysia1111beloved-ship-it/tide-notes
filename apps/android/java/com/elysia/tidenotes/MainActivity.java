@@ -41,6 +41,9 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (request == null || !"GET".equalsIgnoreCase(request.getMethod())) {
+                    return null;
+                }
                 return localAssetResponse(request.getUrl());
             }
 
@@ -154,22 +157,33 @@ public class MainActivity extends Activity {
             InputStream stream = getAssets().open(assetPath);
             Map<String, String> headers = new HashMap<>();
             headers.put("Cache-Control", "no-store");
-            return new WebResourceResponse(mimeType(path), null, 200, "OK", headers, stream);
+            String mime = mimeType(path);
+            String encoding = isTextType(mime) ? "utf-8" : null;
+            return new WebResourceResponse(mime, encoding, 200, "OK", headers, stream);
         } catch (IOException ignored) {
             return null;
         }
     }
 
+    /** WebResourceResponse expects a bare MIME type; charset goes in `encoding`. */
     private static String mimeType(String path) {
         String lower = path.toLowerCase();
-        if (lower.endsWith(".html")) return "text/html; charset=utf-8";
-        if (lower.endsWith(".js")) return "application/javascript; charset=utf-8";
-        if (lower.endsWith(".css")) return "text/css; charset=utf-8";
-        if (lower.endsWith(".json") || lower.endsWith(".webmanifest")) return "application/json; charset=utf-8";
+        if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html";
+        if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript";
+        if (lower.endsWith(".css")) return "text/css";
+        if (lower.endsWith(".json") || lower.endsWith(".webmanifest")) return "application/json";
         if (lower.endsWith(".svg")) return "image/svg+xml";
         if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".ico")) return "image/x-icon";
         if (lower.endsWith(".woff2")) return "font/woff2";
-        if (lower.endsWith(".txt")) return "text/plain; charset=utf-8";
+        if (lower.endsWith(".txt")) return "text/plain";
         return "application/octet-stream";
+    }
+
+    private static boolean isTextType(String mime) {
+        return mime.startsWith("text/")
+                || "application/javascript".equals(mime)
+                || "application/json".equals(mime)
+                || "image/svg+xml".equals(mime);
     }
 }

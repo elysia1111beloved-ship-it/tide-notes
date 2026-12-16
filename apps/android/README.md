@@ -1,10 +1,10 @@
 # 潮汐清单 Android 包装版
 
-这是一个原生 WebView 包装 APK：应用启动后加载线上站点 `https://tide-notes-today.netlify.app`，不做本地网页资源打包。
+这是一个原生 WebView 包装 APK：应用启动后加载 `https://tide-notes-today.netlify.app`，同时把 `public/` 里的网页资源打包进 APK 作为离线应用外壳。
 
 - 包名：`com.elysia.tidenotes`
 - 应用名：`潮汐清单`
-- 版本：`versionCode 3` / `versionName 1.1.0`（新增历史视图、顺延标注、离线能力）
+- 版本：`versionCode 4` / `versionName 1.1.1`（修复内置页面被当纯文本显示、改为规范 MIME 类型与 UTF-8 编码）
 - `minSdkVersion 24` / `targetSdkVersion 35`
 - 权限：`android.permission.INTERNET`
 - 启动器图标：由 `public/icons/icon-512.png` 生成各密度 PNG，位于 `res/mipmap-*/ic_launcher.png`
@@ -41,7 +41,7 @@ powershell -ExecutionPolicy Bypass -File .\apps\android\build.ps1 -Proxy 'http:/
 
 构建产物：
 
-- `releases/android/tide-notes-1.1.0.apk`
+- `releases/android/tide-notes-1.1.1.apk`
 - `releases/android/SHA256SUMS.txt`
 
 构建脚本会先调用 `scripts/generate-icons.py` 重新生成图标、把仓库 `public/` 复制到 `assets/public/`，再编译资源；中间日志与验证证据位于 `apps/android/build/`：`apksigner-verify.txt`、`aapt2-badging.txt`。badging 中应能看到 `application: label='潮汐清单' icon='res/mipmap-mdpi-v4/ic_launcher.png'`。
@@ -53,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File .\apps\android\build.ps1 -Proxy 'http:/
 方式二：已安装 `adb` 时执行：
 
 ```powershell
-adb install -r .\releases\android\tide-notes-1.1.0.apk
+adb install -r .\releases\android\tide-notes-1.1.1.apk
 ```
 
 ## 签名说明

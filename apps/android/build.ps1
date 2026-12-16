@@ -280,7 +280,7 @@ $ClassesDir = Join-Path $BuildDir 'classes'
 $DexDir = Join-Path $BuildDir 'dex'
 $BaseApk = Join-Path $BuildDir 'base-unaligned.apk'
 $AlignedApk = Join-Path $BuildDir 'base-aligned-unsigned.apk'
-$SignedApk = Join-Path $BuildDir 'tide-notes-1.1.0-signed.apk'
+$SignedApk = Join-Path $BuildDir 'tide-notes-1.1.1-signed.apk'
 New-Item -ItemType Directory -Force -Path $GeneratedDir, $ClassesDir, $DexDir | Out-Null
 
 Write-Host 'Compiling resources...'
@@ -310,8 +310,8 @@ $aaptLinkArgs = @(
     '--min-sdk-version', '24',
     '--target-sdk-version', '35',
     '-A', $AssetsDir,
-    '--version-code', '3',
-    '--version-name', '1.1.0',
+    '--version-code', '4',
+    '--version-name', '1.1.1',
     $ResCompiled
 )
 $null = Invoke-Native -FilePath $Aapt2 -Arguments $aaptLinkArgs -Label 'aapt2 link'
@@ -373,10 +373,10 @@ Write-Host 'Dumping APK badging...'
 $badgingOutput = Invoke-Native -FilePath $Aapt2 -Arguments @('dump', 'badging', $SignedApk) -Label 'aapt2 dump badging' -Quiet
 $badgingOutput | Tee-Object -FilePath (Join-Path $BuildDir 'aapt2-badging.txt') | ForEach-Object { Write-Host $_ }
 
-$FinalApk = Join-Path $ReleaseDir 'tide-notes-1.1.0.apk'
+$FinalApk = Join-Path $ReleaseDir 'tide-notes-1.1.1.apk'
 Copy-Item -LiteralPath $SignedApk -Destination $FinalApk -Force
 $hash = (Get-FileHash -LiteralPath $FinalApk -Algorithm SHA256).Hash.ToLowerInvariant()
-Set-Content -LiteralPath (Join-Path $ReleaseDir 'SHA256SUMS.txt') -Encoding ascii -Value "$hash  tide-notes-1.1.0.apk"
+Set-Content -LiteralPath (Join-Path $ReleaseDir 'SHA256SUMS.txt') -Encoding ascii -Value "$hash  tide-notes-1.1.1.apk"
 
 Write-Host ''
 Write-Host '== Build complete =='

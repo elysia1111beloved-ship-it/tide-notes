@@ -6,7 +6,7 @@
 
 **GitHub 仓库：<https://github.com/elysia1111beloved-ship-it/tide-notes>**
 
-**安装包下载：<https://github.com/elysia1111beloved-ship-it/tide-notes/releases/tag/v1.1.0>**
+**安装包下载：<https://github.com/elysia1111beloved-ship-it/tide-notes/releases/tag/v1.1.1>**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-f38b6b.svg)](LICENSE)
 [![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-1a6461.svg)](package.json)
@@ -26,7 +26,7 @@
 | 平台 | 入口 | 说明 |
 | --- | --- | --- |
 | 网页 | <https://tide-notes-today.netlify.app> | 手机浏览器可直接「添加到主屏幕」安装为 PWA |
-| Android 7.0+（API 24） | GitHub Release 中的 `tide-notes-1.1.0.apk` | 原生 WebView 包装，内置离线页面资源，已用 v2/v3 方案自签名；下载后允许未知来源即可安装 |
+| Android 7.0+（API 24） | GitHub Release 中的 `tide-notes-1.1.1.apk` | 原生 WebView 包装，内置离线页面资源；v1.1.1 修复内置 HTML 被显示为源码的问题，已用 v2/v3 方案自签名；下载后允许未知来源即可安装 |
 | Windows 10/11 64 位 | GitHub Release 中的 `Tide Notes Setup 1.1.0.exe` / `Tide Notes 1.1.0 portable.exe` | Electron 桌面壳，已做 Authenticode 自签名；提供安装版与免安装版 |
 
 安装包均为**自签名**，能保证文件未被篡改，但不会被 Android / Windows 默认信任：安装时会出现「未知来源」或「未知发布者」提示，确认来源后选择仍要安装/运行即可。签名私钥仅保存在构建环境本地，不进入仓库；若要正式发行，请替换为自己的可信代码签名证书。
@@ -60,7 +60,7 @@
 
 ## 线上验证
 
-最后部署：**2026-12-16**，`https://tide-notes-today.netlify.app`，应用版本 **v1.1.0**。
+最后部署：**2026-12-16**，`https://tide-notes-today.netlify.app`，网页端版本 **v1.1.0**；Android APK 修复版 **v1.1.1**（仅替换 Android 壳的 MIME 处理，网页功能未变）。
 
 API / 存储 / 安全单测 **16 项全部通过**（含历史分组与平均完成率、逾期天数、离线 UUID 幂等补录）。最终一轮公网浏览器端到端测试 **21 项全部通过**，覆盖桌面 1440×900 与手机 390×844、360px、320px 视口：匿名访客被拦截、注册、空白任务被拒、增删改与撤销、剩余计数、刷新持久化、跨天顺延标注「已拖 1 天」、历史视图与统计、顺延任务勾选/跨日删除/撤销、退出登录、错误密码提示、重新登录取回数据、两个账号的数据隔离、手机历史视图，以及 **Service Worker 缓存 + 断网重开 + 离线新增/勾选 + 联网自动同步** 和静态资源/安全头检查。报告位于 [`tests/artifacts/prod/report.json`](tests/artifacts/prod/report.json)，公网截图位于 `tests/artifacts/prod/`。
 
