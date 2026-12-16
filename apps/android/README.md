@@ -4,9 +4,10 @@
 
 - 包名：`com.elysia.tidenotes`
 - 应用名：`潮汐清单`
-- 版本：`versionCode 1` / `versionName 1.0.0`
+- 版本：`versionCode 2` / `versionName 1.0.1`（修复启动器图标）
 - `minSdkVersion 24` / `targetSdkVersion 35`
 - 权限：`android.permission.INTERNET`
+- 启动器图标：由 `public/icons/icon-512.png` 生成各密度 PNG，位于 `res/mipmap-*/ic_launcher.png`
 
 ## 环境要求
 
@@ -39,10 +40,10 @@ powershell -ExecutionPolicy Bypass -File .\apps\android\build.ps1 -Proxy 'http:/
 
 构建产物：
 
-- `releases/android/tide-notes-1.0.0.apk`
+- `releases/android/tide-notes-1.0.1.apk`
 - `releases/android/SHA256SUMS.txt`
 
-中间日志与验证证据位于 `apps/android/build/`：`apksigner-verify.txt`、`aapt2-badging.txt`。
+构建脚本会先调用 `scripts/generate-icons.py` 重新生成图标，再编译资源；中间日志与验证证据位于 `apps/android/build/`：`apksigner-verify.txt`、`aapt2-badging.txt`。badging 中应能看到 `application: label='潮汐清单' icon='res/mipmap-mdpi-v4/ic_launcher.png'`。
 
 ## 安装方式
 
@@ -51,7 +52,7 @@ powershell -ExecutionPolicy Bypass -File .\apps\android\build.ps1 -Proxy 'http:/
 方式二：已安装 `adb` 时执行：
 
 ```powershell
-adb install -r .\releases\android\tide-notes-1.0.0.apk
+adb install -r .\releases\android\tide-notes-1.0.1.apk
 ```
 
 ## 签名说明

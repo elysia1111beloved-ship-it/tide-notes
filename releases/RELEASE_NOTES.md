@@ -1,16 +1,18 @@
-# 潮汐清单 Tide Notes v1.0.0
+# 潮汐清单 Tide Notes v1.0.1
 
 一个只专注「今天」的待办清单。账号登录、手机友好、云端存储，今天的小事一件一件慢慢收好。
+
+本次为 **Android 图标修复版**：v1.0.0 的 APK 未声明 `android:icon`，系统显示默认机器人图标；v1.0.1 已补上潮汐清单启动器图标并提升 `versionCode` 到 2，可直接覆盖安装。Windows 桌面版内容未变化，仍可使用 [v1.0.0 的 Windows 安装包](https://github.com/elysia1111beloved-ship-it/tide-notes/releases/tag/v1.0.0)。
 
 ## 下载安装
 
 | 平台 | 文件 | 安装方式 |
 | --- | --- | --- |
-| Android 7.0+（API 24） | `tide-notes-1.0.0.apk` | 下载后打开，允许「未知来源」安装 |
+| Android 7.0+（API 24） | `tide-notes-1.0.1.apk` | 下载后打开，允许「未知来源」安装 |
 | Windows 10/11 64 位 | `Tide Notes Setup 1.0.0.exe` | 双击安装；如出现「未知发布者」提示，选择「仍要运行」 |
 | Windows 10/11 64 位（免安装） | `Tide Notes 1.0.0 portable.exe` | 下载后直接运行 |
 
-校验和：`android-SHA256SUMS.txt`、`windows-SHA256SUMS.txt`。
+本 Release 资源：Android `tide-notes-1.0.1.apk` 与 `android-SHA256SUMS.txt`。Windows 安装包与校验和见 v1.0.0。
 
 也可以直接使用网页版：<https://tide-notes-today.netlify.app>
 

@@ -6,7 +6,7 @@
 
 **GitHub 仓库：<https://github.com/elysia1111beloved-ship-it/tide-notes>**
 
-**安装包下载：<https://github.com/elysia1111beloved-ship-it/tide-notes/releases/tag/v1.0.0>**
+**安装包下载：<https://github.com/elysia1111beloved-ship-it/tide-notes/releases/tag/v1.0.1>**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-f38b6b.svg)](LICENSE)
 [![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-1a6461.svg)](package.json)
@@ -26,7 +26,7 @@
 | 平台 | 入口 | 说明 |
 | --- | --- | --- |
 | 网页 | <https://tide-notes-today.netlify.app> | 手机浏览器可直接「添加到主屏幕」安装为 PWA |
-| Android 8.0+ | GitHub Release 中的 `tide-notes-1.0.0.apk` | 原生 WebView 包装，已用 v2/v3 方案自签名，下载后允许未知来源即可安装 |
+| Android 7.0+（API 24） | GitHub Release 中的 `tide-notes-1.0.1.apk` | 原生 WebView 包装，已修正启动器图标并用 v2/v3 方案自签名，下载后允许未知来源即可安装 |
 | Windows 10/11 64 位 | GitHub Release 中的 `Tide Notes Setup 1.0.0.exe` / `Tide Notes 1.0.0 portable.exe` | Electron 桌面壳，已做 Authenticode 自签名；提供安装版与免安装版 |
 
 安装包均为**自签名**，能保证文件未被篡改，但不会被 Android / Windows 默认信任：安装时会出现「未知来源」或「未知发布者」提示，确认来源后选择仍要安装/运行即可。签名私钥仅保存在构建环境本地，不进入仓库；若要正式发行，请替换为自己的可信代码签名证书。

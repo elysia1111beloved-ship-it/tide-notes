@@ -115,10 +115,10 @@ try {
   }
 }
 
-const assetDirs = [
-  path.join(root, "releases", "android"),
-  path.join(root, "releases", "windows"),
-];
+const assetDirs = (process.env.RELEASE_ASSET_DIRS || "android,windows")
+  .split(",")
+  .map((name) => path.join(root, "releases", name.trim()))
+  .filter(Boolean);
 const assets = [];
 for (const dir of assetDirs) {
   for (const name of await readdir(dir)) {
@@ -136,7 +136,8 @@ for (const dir of assetDirs) {
 if (!assets.some((asset) => asset.name.endsWith(".apk"))) {
   throw new Error("缺少 Android APK，发布中止");
 }
-if (!assets.some((asset) => /\.exe$/i.test(asset.name))) {
+const includesWindows = assetDirs.some((dir) => path.basename(dir) === "windows");
+if (includesWindows && !assets.some((asset) => /\.exe$/i.test(asset.name))) {
   throw new Error("缺少 Windows 安装包，发布中止");
 }
 

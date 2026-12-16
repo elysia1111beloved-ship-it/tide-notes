@@ -278,10 +278,15 @@ $ClassesDir = Join-Path $BuildDir 'classes'
 $DexDir = Join-Path $BuildDir 'dex'
 $BaseApk = Join-Path $BuildDir 'base-unaligned.apk'
 $AlignedApk = Join-Path $BuildDir 'base-aligned-unsigned.apk'
-$SignedApk = Join-Path $BuildDir 'tide-notes-1.0.0-signed.apk'
+$SignedApk = Join-Path $BuildDir 'tide-notes-1.0.1-signed.apk'
 New-Item -ItemType Directory -Force -Path $GeneratedDir, $ClassesDir, $DexDir | Out-Null
 
 Write-Host 'Compiling resources...'
+$iconGenerator = Join-Path $ScriptDir 'generate-icons.py'
+if (Test-Path -LiteralPath $iconGenerator) {
+    Write-Host 'Generating launcher icons...'
+    $null = Invoke-Native -FilePath $PythonExe -Arguments @($iconGenerator) -Label 'generate-icons.py'
+}
 $null = Invoke-Native -FilePath $Aapt2 -Arguments @('compile', '--dir', $ResDir, '-o', $ResCompiled) -Label 'aapt2 compile'
 
 Write-Host 'Linking base APK...'
@@ -293,8 +298,8 @@ $aaptLinkArgs = @(
     '--java', $GeneratedDir,
     '--min-sdk-version', '24',
     '--target-sdk-version', '35',
-    '--version-code', '1',
-    '--version-name', '1.0.0',
+    '--version-code', '2',
+    '--version-name', '1.0.1',
     $ResCompiled
 )
 $null = Invoke-Native -FilePath $Aapt2 -Arguments $aaptLinkArgs -Label 'aapt2 link'
@@ -356,10 +361,10 @@ Write-Host 'Dumping APK badging...'
 $badgingOutput = Invoke-Native -FilePath $Aapt2 -Arguments @('dump', 'badging', $SignedApk) -Label 'aapt2 dump badging' -Quiet
 $badgingOutput | Tee-Object -FilePath (Join-Path $BuildDir 'aapt2-badging.txt') | ForEach-Object { Write-Host $_ }
 
-$FinalApk = Join-Path $ReleaseDir 'tide-notes-1.0.0.apk'
+$FinalApk = Join-Path $ReleaseDir 'tide-notes-1.0.1.apk'
 Copy-Item -LiteralPath $SignedApk -Destination $FinalApk -Force
 $hash = (Get-FileHash -LiteralPath $FinalApk -Algorithm SHA256).Hash.ToLowerInvariant()
-Set-Content -LiteralPath (Join-Path $ReleaseDir 'SHA256SUMS.txt') -Encoding ascii -Value "$hash  tide-notes-1.0.0.apk"
+Set-Content -LiteralPath (Join-Path $ReleaseDir 'SHA256SUMS.txt') -Encoding ascii -Value "$hash  tide-notes-1.0.1.apk"
 
 Write-Host ''
 Write-Host '== Build complete =='
